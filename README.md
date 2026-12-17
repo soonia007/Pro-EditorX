@@ -17,5 +17,8 @@ Set `ANTHROPIC_API_KEY` in your environment.
 ## Use
 ```
 proeditorx doctor
+proeditorx analyze ep01          # reads inbox/ep01/*.mkv|*.mp4 in filename order
 ```
-Put recordings in `inbox/`; results land in `output/`. See CLAUDE.md and PROGRESS.md.
+Writes `work/ep01/` (probe, transcript, signals, candidates.json) and prints a
+timing table. Re-running skips finished steps; `--force` redoes everything.
+Edit `presets/keywords_th.txt` to tune which Thai words boost a segment. See CLAUDE.md and PROGRESS.md.

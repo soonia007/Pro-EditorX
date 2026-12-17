@@ -9,9 +9,10 @@ export a timeline (.fcpxml + .srt) that DaVinci Resolve FREE imports via
 File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve API.
 
 ## Pipeline (one folder per episode: work/<ep>/)
-1. Analyze (local, free): stream-copy audio or read OBS mic track ->
-   faster-whisper Thai transcript -> loudness peaks + silence -> prefilter
-   -> work/<ep>/candidates.json
+1. Analyze (local, free): ffprobe -> one audio-only ffmpeg pass per file
+   (OBS mic/partner tracks if present) -> whisper Thai transcript -> loudness
+   peaks/bursts/silence -> prefilter -> work/<ep>/candidates.json
+   Code: src/proeditorx/{media,transcribe,signals,candidates,analyze}.py
 2. Select (Claude API, once per episode): candidates.json -> work/<ep>/edit.json
 3. Export: edit.json -> output/<ep>.fcpxml + output/<ep>.srt
 4. Monitor (later): local web UI that asks before starting heavy work
@@ -44,4 +45,5 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 
 ## Commands
 - `pip install -e .[dev]` then `proeditorx doctor`
-- `pytest`
+- `proeditorx analyze <ep> [--force] [--no-transcript]`
+- `pytest` (needs ffmpeg; builds a synthetic sample)

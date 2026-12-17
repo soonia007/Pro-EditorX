@@ -1,0 +1,71 @@
+"""Load config.yaml (falls back to config.example.yaml) merged over defaults."""
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+DEFAULTS: dict[str, Any] = {
+    "paths": {"inbox": "inbox", "work": "work", "output": "output",
+              "presets": "presets", "prompts": "prompts"},
+    "tools": {"ffmpeg": "ffmpeg", "ffprobe": "ffprobe"},
+    "whisper_model": "large-v3-turbo",
+    "language": "th",
+    "device": "auto",
+    "compute_type": "auto",
+    "whisper_batch_size": 16,
+    "mlx_repo": None,
+    "mic_track": 2,
+    "partner_track": 3,
+    "target_minutes": [30, 40],
+    "analyze": {
+        "parallel_files": 3,
+        "signal_rate": 8000,
+        "median_window_sec": 60,
+        "peak_k_db": 6.0,
+        "burst_k_db": 12.0,
+        "burst_min_db": -30.0,
+        "voice_floor_db": -45.0,
+        "silence_db": -50.0,
+        "silence_min_sec": 8,
+        "seg_min_sec": 20,
+        "seg_max_sec": 90,
+        "keep_ratio": [0.25, 0.40],
+        "keep_target": 0.33,
+        "keyword_bonus": 0.35,
+        "keywords_file": "keywords_th.txt",
+        "txt_max_chars": 300,
+    },
+}
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def find_config(path: Path | None = None) -> Path | None:
+    if path:
+        return Path(path)
+    for name in ("config.yaml", "config.example.yaml"):
+        p = Path.cwd() / name
+        if p.exists():
+            return p
+    return None
+
+
+def load_config(path: Path | str | None = None) -> dict[str, Any]:
+    cfg_path = find_config(Path(path) if path else None)
+    data = {}
+    if cfg_path is not None:
+        data = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    cfg = _merge(DEFAULTS, data)
+    root = cfg_path.parent.resolve() if cfg_path else Path.cwd()
+    cfg["_root"] = root
+    cfg["_file"] = cfg_path
+    cfg["paths"] = {k: (root / v).resolve() for k, v in cfg["paths"].items()}
+    return cfg

@@ -1,0 +1,137 @@
+"""Merge transcript + signals into scored 20-90 s candidate segments (what Claude reads)."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from .signals import runs
+
+
+def load_keywords(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    words = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        w = line.split("#", 1)[0].strip().lower()
+        if w:
+            words.append(w)
+    return words
+
+
+def _smooth(x: np.ndarray, w: int) -> np.ndarray:
+    if len(x) == 0 or w <= 1:
+        return x
+    return np.convolve(x, np.ones(w) / w, mode="same")
+
+
+def plan_chunks(spans: list[tuple[int, int]], n: int, mn: int, mx: int,
+                cut_cost: np.ndarray) -> list[tuple[int, int]]:
+    """Turn non-silent spans into chunks of mn..mx seconds, cutting at low-cost seconds."""
+    merged: list[tuple[int, int]] = []
+    for s, e in spans:
+        if merged:
+            ps, pe = merged[-1]
+            if ((pe - ps) < mn or (e - s) < mn) and (e - ps) <= mx:
+                merged[-1] = (ps, e)
+                continue
+        merged.append((s, e))
+
+    out: list[tuple[int, int]] = []
+    for i, (s, e) in enumerate(merged):
+        if e - s < mn:  # grow into surrounding silence, up to the half-gap
+            lo = 0 if i == 0 else (merged[i - 1][1] + s) // 2
+            hi = n if i == len(merged) - 1 else (e + merged[i + 1][0]) // 2
+            s2 = max(lo, s - (mn - (e - s)) // 2)
+            e2 = min(hi, s2 + mn)
+            s, e = max(lo, e2 - mn), e2
+        ideal = (mn + mx) / 2
+        while e - s > mx:
+            lo, hi = s + mn, min(s + mx, e - mn)
+            if hi < lo:
+                lo = hi = s + mx
+            cands = range(lo, hi + 1)
+            t = min(cands, key=lambda t: cut_cost[min(t, n - 1)] + 0.2 * abs(t - s - ideal) / mx)
+            out.append((s, t))
+            s = t
+        out.append((s, e))
+    return out
+
+
+def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
+          keywords: list[str], a: dict) -> dict:
+    """files: [{"off","dur"}]; signals: per-file dicts; segs: transcript segments with f, ls, le, t."""
+    mn, mx = int(a["seg_min_sec"]), int(a["seg_max_sec"])
+    chunks = []
+    for f, (fi, sg) in enumerate(zip(files, signals)):
+        n = sg["n"]
+        if n == 0:
+            continue
+        pk, bu, gp = (np.zeros(n) for _ in range(3))
+        pk[sg["pk"]] = 1
+        bu[sg["bu"]] = 1
+        gp[sg["gp"]] = 1
+        sp = np.asarray(sg["sp"], dtype=float)
+        interest = 0.35 * pk + 0.5 * bu + 0.15 * gp
+        cut_cost = _smooth(sp, 3) + 0.5 * _smooth(interest, 5)
+        silent = np.zeros(n, bool)
+        for s, e in sg["sil"]:
+            silent[s:e] = True
+        fsegs = [x for x in segs if x["f"] == f]
+        for s, e in plan_chunks(runs(~silent), n, mn, mx, cut_cost):
+            if e <= s:
+                continue
+            L = e - s
+            inside = [x for x in fsegs if x["le"] > s and x["ls"] < e]
+            text = " ".join(x["t"] for x in inside).strip()
+            low = text.lower()
+            kws = [k for k in keywords if k in low]
+            chunks.append({
+                "f": f, "ls": s, "le": min(float(e), fi["dur"]), "off": fi["off"],
+                "pr": pk[s:e].mean(), "br": bu[s:e].sum() / L * 60, "gr": gp[s:e].mean(),
+                "sp": sp[s:e].mean(), "nb": int(bu[s:e].sum()), "kws": kws, "txt": text,
+            })
+    if not chunks:
+        return {"ep": ep, "dur": 0, "keep": 0, "off": [], "c": []}
+
+    def norm(key: str) -> np.ndarray:
+        v = np.array([c[key] for c in chunks], dtype=float)
+        return v / v.max() if v.max() > 0 else v
+
+    npr, nbr, ngr = norm("pr"), norm("br"), norm("gr")
+    for c, p, b, g in zip(chunks, npr, nbr, ngr):
+        base = 0.35 * p + 0.35 * b + 0.2 * c["sp"] + 0.1 * g
+        bonus = (a["keyword_bonus"] + 0.05 * min(len(c["kws"]) - 1, 2)) if c["kws"] else 0.0
+        c["score"] = float(min(1.0, 0.75 * base + bonus))
+        why = [f"kw:{k}" for k in c["kws"][:2]]
+        if c["nb"]:
+            why.append("burst" if c["nb"] == 1 else f"burst{c['nb']}")
+        if p >= 0.5:
+            why.append("peaks")
+        if g >= 0.5:
+            why.append("game")
+        why.append("talk" if c["sp"] >= 0.5 else ("quiet" if c["sp"] < 0.1 else "some-talk"))
+        c["why"] = why
+
+    runtime = sum(fi["dur"] for fi in files)
+    lo, hi = a["keep_ratio"]
+    target = a["keep_target"] * runtime
+    kept, sel = 0.0, []
+    for c in sorted(chunks, key=lambda c: -c["score"]):
+        if kept >= target:
+            break
+        L = c["le"] - c["ls"]
+        if kept + L > hi * runtime and kept >= lo * runtime:
+            continue
+        sel.append(c)
+        kept += L
+
+    sel.sort(key=lambda c: (c["off"] + c["ls"]))
+    tmax = int(a["txt_max_chars"])
+    out = []
+    for i, c in enumerate(sel, 1):
+        txt = c["txt"] if len(c["txt"]) <= tmax else c["txt"][: tmax - 1] + "…"
+        out.append({"id": i, "s": round(c["off"] + c["ls"], 1), "e": round(c["off"] + c["le"], 1),
+                    "f": c["f"], "score": round(c["score"], 2), "why": c["why"], "txt": txt})
+    return {"ep": ep, "dur": round(runtime, 1), "keep": round(kept / runtime, 2) if runtime else 0,
+            "off": [round(fi["off"], 1) for fi in files], "c": out}

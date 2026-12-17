@@ -1,0 +1,28 @@
+# Thai excitement keywords, one per line (substring match, case-insensitive).
+# A hit gives the segment a strong score bonus. Edit freely; '#' starts a comment.
+เฮ้ย
+เห้ย
+โอ้ย
+ตายแล้ว
+ตายละ
+ช่วยด้วย
+ช่วยหน่อย
+หนีเร็ว
+หนี
+รอด
+ชนะ
+แพ้
+บ้าไปแล้ว
+บ้าเหรอ
+ไม่จริง
+จริงดิ
+ว้าว
+โคตร
+555
+ฮ่าๆ
+ขำ
+อะไรวะ
+เชี่ย
+ระวัง
+มาแล้ว
+บอส

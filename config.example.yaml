@@ -8,13 +8,38 @@ paths:
 
 whisper_model: large-v3-turbo
 language: th
-device: auto            # auto | cuda | mps | cpu
+device: auto            # auto | cuda | mlx | cpu   (auto: CUDA, else mlx-whisper on Apple Silicon, else CPU)
+compute_type: auto      # auto = float16 on CUDA, int8 on CPU
+whisper_batch_size: 16  # faster-whisper batched pipeline; 1 = sequential
+mlx_repo: null          # default mlx-community/whisper-<whisper_model>
+
+tools:                  # names on PATH or full paths
+  ffmpeg: ffmpeg
+  ffprobe: ffprobe
 
 # OBS audio track numbers (1-based)
 mic_track: 2
 partner_track: 3
 
 target_minutes: [30, 40]
+
+analyze:
+  parallel_files: 3       # files extracted at the same time
+  signal_rate: 8000       # Hz for loudness analysis (whisper always gets 16 kHz)
+  median_window_sec: 60   # rolling median for peak detection
+  peak_k_db: 6.0          # voice peak: dB above rolling median
+  burst_k_db: 12.0        # scream/laugh-like: 0.1 s block dB above rolling median
+  burst_min_db: -30.0     # ...and at least this loud (dBFS)
+  voice_floor_db: -45.0   # below = nobody talking (when no transcript)
+  silence_db: -50.0       # game audio below this = quiet
+  silence_min_sec: 8      # long silence = no speech + quiet game for >= N s
+  seg_min_sec: 20
+  seg_max_sec: 90
+  keep_ratio: [0.25, 0.40]  # kept candidates as share of runtime
+  keep_target: 0.33
+  keyword_bonus: 0.35     # added to score on a keyword hit
+  keywords_file: keywords_th.txt   # in presets/
+  txt_max_chars: 300
 
 claude_model_fast: claude-haiku-5-5
 claude_model_smart: claude-opus-5-5
