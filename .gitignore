@@ -1,0 +1,14 @@
+inbox/
+work/
+output/
+config.yaml
+.env
+*.mp4
+*.mkv
+*.mov
+*.wav
+*.m4a
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/

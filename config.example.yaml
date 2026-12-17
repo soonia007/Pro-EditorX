@@ -1,0 +1,23 @@
+# Copy to config.yaml and edit. Paths are relative to the project root.
+paths:
+  inbox: inbox
+  work: work
+  output: output
+  presets: presets
+  prompts: prompts
+
+whisper_model: large-v3-turbo
+language: th
+device: auto            # auto | cuda | mps | cpu
+
+# OBS audio track numbers (1-based)
+mic_track: 2
+partner_track: 3
+
+target_minutes: [30, 40]
+
+claude_model_fast: claude-haiku-5-5
+claude_model_smart: claude-opus-5-5
+thb_per_usd: 36.0
+
+# API key: read from env ANTHROPIC_API_KEY only. Never put it here.

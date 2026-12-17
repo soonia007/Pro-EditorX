@@ -1,0 +1,47 @@
+# Pro-EditorX
+
+**Read PROGRESS.md first.** Update it when a task is done.
+
+## Goal
+Local tool: auto-cut long gameplay recordings (3–4 h, 1–3 files per episode,
+Thai speech, 2-player co-op) into an exciting 30–40 min YouTube episode, then
+export a timeline (.fcpxml + .srt) that DaVinci Resolve FREE imports via
+File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve API.
+
+## Pipeline (one folder per episode: work/<ep>/)
+1. Analyze (local, free): stream-copy audio or read OBS mic track ->
+   faster-whisper Thai transcript -> loudness peaks + silence -> prefilter
+   -> work/<ep>/candidates.json
+2. Select (Claude API, once per episode): candidates.json -> work/<ep>/edit.json
+3. Export: edit.json -> output/<ep>.fcpxml + output/<ep>.srt
+4. Monitor (later): local web UI that asks before starting heavy work
+
+## Folders
+- inbox/    raw recordings (input, never modified)
+- work/     per-episode intermediates (audio, transcript, candidates, edit)
+- output/   final .fcpxml + .srt for Resolve
+- presets/  style presets (pacing, length, tone)
+- prompts/  Claude prompt templates
+- docs/     design notes, formats (fcpxml, edit.json schema)
+- src/proeditorx/  package code; tests/ pytest
+
+## Stack
+Python 3.11+, ffmpeg/ffprobe, faster-whisper (CUDA on Windows; on Mac use
+mlx-whisper if faster than CPU), numpy, anthropic SDK, FastAPI + plain HTML/JS.
+Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
+
+## Rules
+- pathlib only; no hard-coded paths; no OS-specific shell tricks.
+- All settings in config.yaml (copy from config.example.yaml). Never commit it.
+- API key only from env ANTHROPIC_API_KEY.
+- Every step is resumable: skip if its output exists, unless --force.
+- Log elapsed time per step.
+- Never re-encode video. Audio: stream-copy or extract track only.
+- Keep files Claude reads small (compact JSON, trimmed text, no raw transcripts
+  in prompts beyond what selection needs).
+- One Claude call per episode for Select; use claude_model_fast for cheap tasks.
+- Show cost estimate in THB (thb_per_usd) for API steps.
+
+## Commands
+- `pip install -e .[dev]` then `proeditorx doctor`
+- `pytest`
