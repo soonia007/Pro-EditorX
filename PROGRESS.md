@@ -20,8 +20,12 @@
 - [x] Tests: synthetic 2-min, 2-file, 3-track sample (tests/test_analyze.py)
 - [x] Benchmark here (4-core CPU, no GPU): 1 h file -> audio 31 s, signals 0.2 s
 - [x] Windows CUDA libs: `.[cuda]` extra + auto DLL path (cudalibs.py); doctor checks them
-- [ ] VERIFY on real GPU (RTX 3070 Laptop 8 GB): 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
-- [ ] Tune thresholds/keywords on a real episode (peaks fire often on synthetic audio)
+- [x] Real GPU: RTX 3070 Laptop 8 GB, 2.5 h file (1 track) -> total 1:39 (audio 9 s, whisper 1:29).
+      4 h ~ 3 min: target (20 min) met
+- [x] Fix: batched whisper gave ~30 s segments (without_timestamps default) -> now real timestamps
+- [ ] Re-check segment count / Thai text quality after the timestamp fix: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
+- [ ] Tune thresholds/keywords on a real episode: 1-track 'mixed' file gave 1073 bursts / 2.5 h (too many)
+- [ ] Ask user to record OBS with separate tracks (1 all, 2 mic, 3 partner)
 - [ ] mlx-whisper has no VAD: check hallucinations on long silences (Mac)
 
 ## Phase 2 — Select (Claude API)

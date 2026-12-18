@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import platform
 import sys
 from pathlib import Path
@@ -61,6 +62,7 @@ class Transcriber:
         if self.device == "cuda":
             from .cudalibs import add_nvidia_lib_dirs
             add_nvidia_lib_dirs()
+        os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
         from faster_whisper import WhisperModel
         log.info("loading whisper %s on %s (%s)", self.model_name, self.device, self.compute_type)
         self._model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type)
@@ -77,8 +79,9 @@ class Transcriber:
             return [(float(s["start"]), float(s["end"]), s["text"].strip()) for s in res["segments"]]
         self._load()
         if self._pipe is not None:
+            # without_timestamps defaults to True in batched mode -> one segment per ~30 s chunk
             segs, _ = self._pipe.transcribe(audio, language=self.language, vad_filter=True,
-                                            batch_size=self.batch_size)
+                                            batch_size=self.batch_size, without_timestamps=False)
         else:
             segs, _ = self._model.transcribe(audio, language=self.language, vad_filter=True,
                                              condition_on_previous_text=False, beam_size=5)

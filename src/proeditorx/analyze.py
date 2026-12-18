@@ -88,12 +88,12 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
     with timer.step("transcript") as st:
         if not transcript:
             st["note"] = "skipped (--no-transcript)" + (", using existing" if tr_p.exists() else "")
-        elif not force and tr_p.exists() and all((work / f"transcript.{i}.json").exists() for i in range(len(files))):
+        elif not force and tr_p.exists() and all((work / f"transcript.{i}.v2.json").exists() for i in range(len(files))):
             st["note"] = "cached"
         else:
             done = 0
             for i, f in enumerate(files):
-                part = work / f"transcript.{i}.json"
+                part = work / f"transcript.{i}.v2.json"
                 if not force and part.exists():
                     continue
                 if transcriber is None:
@@ -107,7 +107,7 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
                 done += 1
             merged = []
             for i, f in enumerate(files):
-                for s, e, t in _load(work / f"transcript.{i}.json"):
+                for s, e, t in _load(work / f"transcript.{i}.v2.json"):
                     if t:
                         merged.append({"s": round(f["off"] + s, 2), "e": round(f["off"] + e, 2),
                                        "f": i, "ls": s, "le": e, "t": t})
