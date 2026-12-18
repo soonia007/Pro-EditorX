@@ -47,5 +47,6 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 ## Commands
 - `pip install -e ".[dev,cuda]"` (Win/NVIDIA) or `".[dev,mac]"` (Mac), then `proeditorx doctor`
 - `proeditorx analyze <ep> [--force] [--no-transcript]`
-- `proeditorx select <ep> [--target 35] [--dry-run] [--force]`; `proeditorx run <ep>`
+- `proeditorx select <ep> [--target 35] [--dry-run] [--force] [--manual]`; `proeditorx run <ep>`
+  (--manual = copy-paste through a Claude Pro chat; the user has no API key)
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

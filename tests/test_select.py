@@ -248,3 +248,61 @@ def test_unsnappable_cut_warns(proj):
                           for i in range(0, 40, 4)]}
     _, edit = sel.select("ep01", cfg, client=FakeClient(story=story))
     assert any("not near a pause" in w for w in edit["warnings"])
+
+
+# ---------------------------------------------------------------- manual (Claude Pro chat, copy-paste)
+from proeditorx.manual import ManualStep, parse_answer  # noqa: E402
+
+
+def _fake_chat_reply_a(prompt: str) -> str:
+    ids = [json.loads(line)["id"] for line in prompt.split("## Input")[1].splitlines() if line.startswith("{")]
+    items = [{"id": i, "keep": 8 if i % 3 else 3, "beat": "funny", "title_th": f"ฉาก {i}"} for i in ids]
+    return "นี่คือผลลัพธ์:\n```json\n" + json.dumps({"items": items}, ensure_ascii=False) + "\n```\n"
+
+
+def test_manual_flow(proj, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    cfg = load_config(proj / "config.yaml")
+    md = proj / "work/ep01/manual"
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    pa = md / "1_pass_a_prompt.txt"
+    assert pa.exists() and (md / "1_pass_a_answer.txt").exists()
+    prompt = pa.read_text(encoding="utf-8")
+    assert "## Output" in prompt and "ช่วงที่ 39" in prompt and "rate all of them" in prompt
+    # running again without an answer just repeats the instruction
+    with pytest.raises(ManualStep):
+        sel.select("ep01", cfg, manual=True)
+    # a broken answer -> fix message for the same chat
+    (md / "1_pass_a_answer.txt").write_text('{"items": [{"id": 0}]}', encoding="utf-8")
+    with pytest.raises(ManualStep, match="invalid"):
+        sel.select("ep01", cfg, manual=True)
+    assert "Return the complete corrected JSON" in (md / "fix_1_pass_a_answer.txt").read_text(encoding="utf-8")
+    # a good answer (with chat text and ``` fences around it) -> step 2
+    (md / "1_pass_a_answer.txt").write_text(_fake_chat_reply_a(prompt), encoding="utf-8")
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True)
+    pb = (md / "2_pass_b_prompt.txt").read_text(encoding="utf-8")
+    assert "8-12 minutes" in pb and "hook_cold_open" in pb
+    (md / "2_pass_b_answer.txt").write_text(json.dumps(FakeClient()._story("")), encoding="utf-8")
+    _, edit = sel.select("ep01", cfg, manual=True)
+    assert edit["segments"][0]["role"] == "hook_cold_open" and 8 * 60 <= edit["total_sec"] <= 12 * 60
+    assert (proj / "work/ep01/edit.json").exists()
+    # a new target writes a new step-2 prompt; the old answer no longer counts
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True, target=35)
+    assert "32.5-37.5 minutes" in (md / "2_pass_b_prompt.txt").read_text(encoding="utf-8")
+
+
+def test_manual_cli(proj):
+    r = subprocess.run(["proeditorx", "--config", str(proj / "config.yaml"), "select", "ep01", "--manual"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2, r.stderr
+    assert "claude.ai" in r.stdout and "1_pass_a_prompt.txt" in r.stdout and "notepad" in r.stdout
+
+
+def test_parse_answer():
+    assert parse_answer('```json\n{"a": 1}\n```') == {"a": 1}
+    assert parse_answer('\ufeffsure! {"a": {"b": 2}} hope this helps') == {"a": {"b": 2}}
+    with pytest.raises(ValueError):
+        parse_answer("no json here")

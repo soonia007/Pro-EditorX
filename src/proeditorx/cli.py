@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--target", type=float, help="target length in minutes (range = target +/- 2.5)")
         sp.add_argument("--dry-run", action="store_true", help="estimate tokens and cost, no API call")
         sp.add_argument("--force", action="store_true", help="redo the steps")
+        sp.add_argument("--manual", action="store_true",
+                        help="use a Claude Pro chat (claude.ai) by copy-paste instead of the API")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -52,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _select_cmd(args) -> int:
     from .config import load_config
-    from .llm import SelectError
+    from .manual import ManualStep
     from .select import select
     cfg = load_config(args.config)
     try:
@@ -60,7 +62,15 @@ def _select_cmd(args) -> int:
             from .analyze import analyze
             t = analyze(args.ep, cfg, force=args.force, transcript=not args.no_transcript)
             print("\n" + t.table())
-        timer, out = select(args.ep, cfg, target=args.target, force=args.force, dry_run=args.dry_run)
+        timer, out = select(args.ep, cfg, target=args.target, force=args.force, dry_run=args.dry_run,
+                            manual=args.manual)
+    except ManualStep as m:
+        print(f"\n{m}\n")
+        for f in m.files:
+            print(f"  {f}")
+        print(f"\nTip (Windows): notepad \"{m.files[0]}\"  -> Ctrl+A, Ctrl+C, paste in claude.ai\n"
+              f"              notepad \"{m.files[-1]}\"  -> paste the reply, save")
+        return 2
     except (FileNotFoundError, RuntimeError) as e:  # SelectError is a RuntimeError
         print(f"ERROR: {e}", file=sys.stderr)
         return 1

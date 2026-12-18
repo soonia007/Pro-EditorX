@@ -27,6 +27,13 @@ proeditorx select ep01 --dry-run   # cost estimate in THB, no API call
 proeditorx select ep01 --target 35 # Claude picks the story -> work/ep01/edit.json
 proeditorx run ep01                # analyze + select
 ```
+No API key? Use a Claude Pro chat instead (copy-paste, 0 THB):
+```
+proeditorx select ep01 --manual    # run again after each pasted answer
+```
+It writes `work/ep01/manual/1_pass_a_prompt.txt`: paste it into claude.ai, save the
+reply in `1_pass_a_answer.txt`, run again; same for `2_pass_b_*`.
+
 Select writes `edit.json` (segments to keep, in timeline order), `cost.json`
 (tokens, USD, THB) and the raw model answers `select_a.json` / `select_b.json`.
 Edit `presets/keywords_th.txt` to tune which Thai words boost a segment. See CLAUDE.md and PROGRESS.md.

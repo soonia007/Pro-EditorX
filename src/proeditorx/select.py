@@ -291,9 +291,30 @@ def estimate(cfg: dict, cands: list[dict], system_a: str, system_b: str) -> dict
     return out
 
 
+def write_edit(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[dict], raw: dict,
+               rated: dict[int, dict], cands: dict[int, dict], tmin: float, tmax: float) -> dict:
+    """Post-check the story in code and write edit.json."""
+    with timer.step("postcheck") as st:
+        tr_p = work / "transcript.json"
+        segs = _load(tr_p)["segs"] if tr_p.exists() else []
+        gaps = silence_gaps(segs, files)
+        final, warns = postcheck(raw, rated, cands, files, gaps, tmin, tmax, cfg["select"])
+        tot = sum(x["e"] - x["s"] for x in final)
+        for i, x in enumerate(final, 1):
+            off = files[x["f"]]["off"]
+            x.update({"i": i, "ls": round(x["s"] - off, 2), "le": round(x["e"] - off, 2)})
+        edit = {"ep": ep, "target": [tmin, tmax], "total_sec": round(tot, 1),
+                "title_th": raw["title_th"], "summary_th": raw["summary_th"],
+                "files": [{"name": f["name"], "off": f["off"], "dur": f["dur"], "fps": f.get("fps")} for f in files],
+                "segments": final, "warnings": warns}
+        _dump(work / "edit.json", edit, indent=1)
+        st["note"] = f"{len(final)} segments, {tot / 60:.1f} min, {len(warns)} warning(s)"
+    return edit
+
+
 # ---------------------------------------------------------------- main
 def select(ep: str, cfg: dict, target: float | None = None, force: bool = False,
-           dry_run: bool = False, client=None) -> tuple[StepTimer, dict]:
+           dry_run: bool = False, client=None, manual: bool = False) -> tuple[StepTimer, dict]:
     paths, sc = cfg["paths"], cfg["select"]
     work = paths["work"] / ep
     cand_p = work / "candidates.json"
@@ -324,6 +345,10 @@ def select(ep: str, cfg: dict, target: float | None = None, force: bool = False,
             st["note"] = "cached"
         return timer, _load(edit_p)
 
+    if manual:
+        from .manual import select_manual
+        return select_manual(timer, ep, cfg, work, files, cands_list, sys_a, sys_b, tmin, tmax, force)
+
     if client is None:
         client = llm.make_client()
     usages: list[llm.Usage] = []
@@ -352,21 +377,7 @@ def select(ep: str, cfg: dict, target: float | None = None, force: bool = False,
             _dump(b_p, {"model": cfg["claude_model_smart"], "target": [tmin, tmax], **raw}, indent=1)
             st["note"] = f"{len(raw['segments'])} segments" + (" (after 1 retry)" if res.attempts > 1 else "")
 
-        with timer.step("postcheck") as st:
-            tr_p = work / "transcript.json"
-            segs = _load(tr_p)["segs"] if tr_p.exists() else []
-            gaps = silence_gaps(segs, files)
-            final, warns = postcheck(raw, rated, cands, files, gaps, tmin, tmax, sc)
-            tot = sum(x["e"] - x["s"] for x in final)
-            for i, x in enumerate(final, 1):
-                off = files[x["f"]]["off"]
-                x.update({"i": i, "ls": round(x["s"] - off, 2), "le": round(x["e"] - off, 2)})
-            edit = {"ep": ep, "target": [tmin, tmax], "total_sec": round(tot, 1),
-                    "title_th": raw["title_th"], "summary_th": raw["summary_th"],
-                    "files": [{"name": f["name"], "off": f["off"], "dur": f["dur"], "fps": f.get("fps")} for f in files],
-                    "segments": final, "warnings": warns}
-            _dump(edit_p, edit, indent=1)
-            st["note"] = f"{len(final)} segments, {tot / 60:.1f} min, {len(warns)} warning(s)"
+        edit = write_edit(timer, ep, cfg, work, files, raw, rated, cands, tmin, tmax)
     finally:  # cost.json is written even when a later call fails
         cost = summarize_cost(usages, cfg)
         cost["history"] = prior_cost + cost["calls"]

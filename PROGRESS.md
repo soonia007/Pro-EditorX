@@ -61,7 +61,11 @@
       reused when only the target changes
 - [x] Tests with a fake client (tests/test_select.py): parallel cap, caching/schema/fallback
       params, keep >= 5 filter, retry, chronology, no overlaps, snap + handles, target fit, dry-run
-- [ ] First real run on ep01 (needs ANTHROPIC_API_KEY): check cost vs estimate and the story
+- [x] `--manual`: Claude Pro chat (claude.ai) by copy-paste, no API key, 0 THB. Writes
+      work/<ep>/manual/1_pass_a_prompt.txt and 2_pass_b_prompt.txt; the pasted reply is parsed
+      leniently (code fences, text around the JSON), validated, and a fix_*.txt is written for a
+      bad answer; then the same post-check -> edit.json. Pass A is one message (not ~10)
+- [ ] First real run on ep01 (manual mode chosen by the user: no API key) (needs ANTHROPIC_API_KEY): check cost vs estimate and the story
 - [ ] Tune prompts after reviewing the first edit.json
 
 ## Phase 3 — Export
