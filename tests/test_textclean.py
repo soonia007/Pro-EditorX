@@ -73,3 +73,11 @@ def test_chunk_text_spaces_between_segments():
     s1 = {"ls": 0.0, "le": 2.0, "t": "ไปห้องถัดไป", "w": [[0.0, 2.0, "ไปห้องถัดไป"]]}
     s2 = {"ls": 2.1, "le": 4.0, "t": "อันนี้คือห้องอะไรวะ", "w": [[2.1, 4.0, "อันนี้คือห้องอะไรวะ"]]}
     assert cand.chunk_text([s1, s2], 0, 10) == "ไปห้องถัดไป อันนี้คือห้องอะไรวะ"
+
+
+def test_phrases_first_piece_is_a_tone_mark():
+    """A scene cut inside a word: the first piece starts with a vowel/tone mark (used to crash export)."""
+    from proeditorx.textclean import phrases
+    out = phrases([[6.5, 7.5, "้ยยย", 0.9], [7.6, 8.0, "ไป", 0.9]])
+    assert out[0][2].startswith("้ยยย") and len(out) >= 1
+    assert phrases([]) == []

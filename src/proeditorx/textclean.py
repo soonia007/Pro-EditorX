@@ -36,7 +36,8 @@ def phrases(words: list[list], gap: float = 0.3) -> list[list]:
     for w in words:
         txt = w[2]
         first = txt[:1]
-        new = (not out or first.isspace() or (w[0] - out[-1][1] > gap)) and first not in THAI_NO_START
+        # the very first piece always opens a phrase (a cut can start mid-word, on a vowel/tone mark)
+        new = not out or ((first.isspace() or (w[0] - out[-1][1] > gap)) and first not in THAI_NO_START)
         if new:
             out.append([w[0], w[1], txt])
         else:

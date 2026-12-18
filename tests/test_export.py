@@ -137,3 +137,14 @@ def test_parse_fps():
     assert ex.parse_fps("1000/1") == 60 and ex.parse_fps(None) == 60 and ex.parse_fps("0/0") == 60
     assert ex.rt(3, Fraction(30000, 1001)) == "1001/10000s" and ex.rt(120, Fraction(60)) == "2s"
     assert ex.srt_time(3661.2345) == "01:01:01,234" or ex.srt_time(3661.2345) == "01:01:01,235"
+
+
+def test_srt_scene_starts_mid_word(proj):
+    """Export must not crash when a scene begins on a Thai vowel/tone-mark piece."""
+    root, cfg = proj
+    edit_p = root / "work/ep02/edit.json"
+    edit = json.loads(edit_p.read_text())
+    edit["segments"] = [dict(edit["segments"][0], s=26.5, ls=6.5, e=28.0, le=8.0)]   # starts at "้ยยย"
+    edit_p.write_text(json.dumps(edit, ensure_ascii=False))
+    ex.export("ep02", cfg, force=True)
+    assert "ยยย" in (root / "output/ep02.srt").read_text(encoding="utf-8-sig")
