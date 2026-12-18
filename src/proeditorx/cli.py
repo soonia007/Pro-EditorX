@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         return _export_cmd(args)
     if args.command == "ui":
         from .ui.server import serve
-        serve(args.config, port=args.port, open_browser=not args.no_browser)
+        serve(args.config, port=args.port, open_browser_=not args.no_browser)
         return 0
     return 1
 

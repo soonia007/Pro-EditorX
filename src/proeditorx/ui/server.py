@@ -416,16 +416,55 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
     return app
 
 
+def _alive(url: str, timeout: float = 1.0) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url + "/api/episodes", timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def open_browser(url: str) -> None:
+    try:
+        if sys.platform == "win32":
+            os.startfile(url)  # noqa: S606 - default browser
+        else:
+            import webbrowser
+            webbrowser.open(url)
+    except Exception as e:
+        print(f"Could not open the browser ({e}). Open {url} yourself.", flush=True)
+
+
 def serve(config_path: str | None = None, host: str | None = None, port: int | None = None,
-          open_browser: bool = True) -> None:
+          open_browser_: bool = True) -> None:
+    import socket
+
     import uvicorn
-    import webbrowser
     c = load_config(config_path)
     host = host or c["ui"]["host"]
     port = int(port or c["ui"]["port"])
     url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}"
+    print(f"Pro-EditorX: folder {c['_root']}", flush=True)
+    if _alive(url):
+        print(f"Already running at {url} -> opening the browser.", flush=True)
+        if open_browser_:
+            open_browser(url)
+        return
+    with socket.socket() as sk:
+        if sk.connect_ex(("127.0.0.1" if host in ("0.0.0.0", "::") else host, port)) == 0:
+            raise SystemExit(f"Port {port} is used by another program. Set another port in config.yaml (ui: port:).")
     app = create_app(config_path)
-    if open_browser:
-        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    print(f"Pro-EditorX UI: {url}  (close this window to stop)")
+
+    def opener():   # open the browser once the server really answers
+        for _ in range(100):
+            if _alive(url, 0.5):
+                print(f"Ready: {url}  (keep this window open; close it to stop Pro-EditorX)", flush=True)
+                if open_browser_:
+                    open_browser(url)
+                return
+            time.sleep(0.2)
+        print(f"The server did not answer at {url}", flush=True)
+    threading.Thread(target=opener, daemon=True).start()
+    print(f"Starting {url} ...", flush=True)
     uvicorn.run(app, host=host, port=port, log_level="warning")
