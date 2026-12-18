@@ -122,7 +122,9 @@ def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, 
         tl0 = float(Fraction(c["tl_in"]) / fps)
         words = [w for w in by_file.get(c["f"], []) if w[1] > lo and w[0] < hi]
         cues, cur = [], None
-        for ph in phrases(words):
+        # Whisper's word timestamps leave small pauses inside Thai words: only a space or a pause
+        # longer than 1.2 s may split pieces, so a line never ends in the middle of a word
+        for ph in phrases(words, gap=1.2):
             txt = ph[2].strip()
             if not txt:
                 continue
@@ -136,7 +138,10 @@ def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, 
         for k, (s, e, txt) in enumerate(cues):
             nxt = cues[k + 1][0] if k + 1 < len(cues) else hi
             s, e = max(s, lo), min(e + 0.3, nxt, hi)   # short hold so quick lines stay readable
-            if e - s < 0.2:
+            # a stretched word timestamp must not keep a line on screen for 20 s
+            e = min(e, s + (2.5 if len(txt) <= 4 else 6.0))
+            letters = txt.replace(" ", "").replace("ๆ", "")
+            if e - s < 0.2 or (len(letters) <= 1 and not letters.isdigit()):   # lone letters like "โ"
                 continue
             n += 1
             lines += [str(n), f"{srt_time(tl0 + s - lo)} --> {srt_time(tl0 + e - lo)}", txt, ""]

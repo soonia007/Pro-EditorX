@@ -81,3 +81,9 @@ def test_phrases_first_piece_is_a_tone_mark():
     out = phrases([[6.5, 7.5, "้ยยย", 0.9], [7.6, 8.0, "ไป", 0.9]])
     assert out[0][2].startswith("้ยยย") and len(out) >= 1
     assert phrases([]) == []
+
+
+def test_phrases_leading_vowel_joins_next_piece():
+    from proeditorx.textclean import phrases
+    out = phrases([[0.0, 0.2, " โ", 0.9], [2.0, 2.4, "อเค", 0.9]])     # "โ" + "อเค" = "โอเค" despite the pause
+    assert [p[2].strip() for p in out] == ["โอเค"]

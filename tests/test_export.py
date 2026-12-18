@@ -148,3 +148,25 @@ def test_srt_scene_starts_mid_word(proj):
     edit_p.write_text(json.dumps(edit, ensure_ascii=False))
     ex.export("ep02", cfg, force=True)
     assert "ยยย" in (root / "output/ep02.srt").read_text(encoding="utf-8-sig")
+
+
+def test_srt_thai_lines(proj):
+    """No line splits a word at a short pause, long timestamps are capped, lone letters dropped."""
+    root, cfg = proj
+    work = root / "work/ep02"
+    edit = json.loads((work / "edit.json").read_text())
+    edit["segments"] = [dict(edit["segments"][1], s=0.0, ls=0.0, e=19.0, le=19.0)]   # file 0, 0-19 s
+    (work / "edit.json").write_text(json.dumps(edit, ensure_ascii=False))
+    segs = [{"s": 0, "e": 19, "f": 0, "ls": 0, "le": 19, "t": "",
+             "w": [[1.0, 1.3, " เดี๋", 0.9], [2.0, 2.3, "ยว", 0.9],          # 0.7 s pause inside "เดี๋ยว"
+                   [4.0, 4.2, " โ", 0.9], [5.0, 5.3, "อเค", 0.9],             # leading vowel + rest
+                   [7.0, 17.0, " ผ่างมาแล้ว", 0.9],                            # 10 s word timestamp
+                   [18.0, 18.2, " ห", 0.9]]}]                                  # lone letter
+    (work / "transcript.json").write_text(json.dumps({"v": 2, "segs": segs}, ensure_ascii=False))
+    ex.export("ep02", cfg, force=True)
+    blocks = (root / "output/ep02.srt").read_text(encoding="utf-8-sig").strip().split("\n\n")
+    texts = [b.split("\n")[2] for b in blocks]
+    assert texts == ["เดี๋ยว", "โอเค", "ผ่างมาแล้ว"]
+    s, e = blocks[2].split("\n")[1].split(" --> ")
+    to = lambda t: int(t[6:8]) + int(t[9:12]) / 1000 + 60 * int(t[3:5])
+    assert to(e) - to(s) <= 6.0

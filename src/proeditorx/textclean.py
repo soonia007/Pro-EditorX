@@ -27,6 +27,9 @@ def clean_text(t: str) -> str:
     return _SPACES.sub(" ", t).strip()
 
 
+THAI_LEADING = set("\u0e40\u0e41\u0e42\u0e43\u0e44")   # เ แ โ ใ ไ are written before their consonant
+
+
 def phrases(words: list[list], gap: float = 0.3) -> list[list]:
     """Join Whisper's sub-word tokens into phrases [start, end, text].
 
@@ -36,8 +39,11 @@ def phrases(words: list[list], gap: float = 0.3) -> list[list]:
     for w in words:
         txt = w[2]
         first = txt[:1]
-        # the very first piece always opens a phrase (a cut can start mid-word, on a vowel/tone mark)
-        new = not out or ((first.isspace() or (w[0] - out[-1][1] > gap)) and first not in THAI_NO_START)
+        # the very first piece always opens a phrase (a cut can start mid-word, on a vowel/tone mark);
+        # a piece ending in a leading vowel (เ แ โ ใ ไ) always continues into the next one (โ + อเค)
+        opens_word = bool(out) and out[-1][2][-1:] in THAI_LEADING
+        new = not out or ((first.isspace() or (w[0] - out[-1][1] > gap)) and first not in THAI_NO_START
+                          and not opens_word)
         if new:
             out.append([w[0], w[1], txt])
         else:

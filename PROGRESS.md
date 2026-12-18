@@ -77,6 +77,10 @@
 - [x] output/<ep>.srt from word timestamps: Thai phrases, lines break at 0.6 s pauses / 42 chars /
       5 s, never across a cut, moved onto timeline time; UTF-8 with BOM
 - [x] Old probe.json (no width/height) re-probed automatically; resumable; tests/test_export.py
+- [x] First real export (ep 01, 2 files mkv+mp4, 31 clips, 38.2 min). SRT fixes from it: no line
+      breaks inside a Thai word (only at a space or a pause > 1.2 s; a leading vowel เแโใไ always
+      joins the next piece), lines capped at 6 s (2.5 s for very short text), lone letters dropped;
+      fixed IndexError when a scene starts mid-word
 - [ ] Verify import in DaVinci Resolve free (File > Import > Timeline) on ep01: media links,
       cut points, audio tracks (1-track mixed + OBS 3-track), subtitle sync
 
