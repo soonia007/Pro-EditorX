@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--force", action="store_true", help="redo every step")
     an.add_argument("--no-transcript", action="store_true", help="skip whisper (signals only)")
     for name, hlp in (("select", "work/<ep>/candidates.json -> work/<ep>/edit.json (Claude)"),
-                      ("run", "analyze + select")):
+                      ("run", "analyze + select + export")):
         sp = sub.add_parser(name, help=hlp)
         sp.add_argument("ep", help="episode folder name")
         sp.add_argument("--target", type=float, help="target length in minutes (range = target +/- 2.5)")
@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="use a Claude Pro chat (claude.ai) by copy-paste instead of the API")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
+    ex = sub.add_parser("export", help="work/<ep>/edit.json -> output/<ep>.fcpxml + .srt (DaVinci Resolve)")
+    ex.add_argument("ep", help="episode folder name")
+    ex.add_argument("--force", action="store_true", help="rewrite the files")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -48,7 +51,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n-> {cfg['paths']['work'] / args.ep / 'candidates.json'}")
         return 0
     if args.command in ("select", "run"):
-        return _select_cmd(args)
+        rc = _select_cmd(args)
+        if rc != 0 or args.command == "select" or args.dry_run:
+            return rc
+        return _export_cmd(args)
+    if args.command == "export":
+        return _export_cmd(args)
     return 1
 
 
@@ -94,6 +102,24 @@ def _select_cmd(args) -> int:
     if cost:
         print(f"cost: ${cost['total_usd']:.4f} = {cost['total_thb']:.2f} THB  (work/{args.ep}/cost.json)")
     print(f"-> {cfg['paths']['work'] / args.ep / 'edit.json'}")
+    return 0
+
+
+
+def _export_cmd(args) -> int:
+    from .config import load_config
+    from .export import export
+    cfg = load_config(args.config)
+    try:
+        timer, info = export(args.ep, cfg, force=args.force)
+    except (FileNotFoundError, RuntimeError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    print("\n" + timer.table())
+    print(f"\n-> {info['fcpxml']}\n-> {info['srt']}")
+    print("DaVinci Resolve: File > Import > Timeline... > pick the .fcpxml (keep 'Automatically import "
+          "source clips into media pool' on). Subtitles: File > Import > Subtitle... > pick the .srt, "
+          "then drag it onto the timeline at 00:00.")
     return 0
 
 

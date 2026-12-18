@@ -35,7 +35,8 @@ class StepTimer:
 
     def table(self) -> str:
         total = time.perf_counter() - self._t0
-        lines = [f"{'step':<12} {'time':>9}  note", "-" * 48]
-        lines += [f"{n:<12} {fmt_secs(dt):>9}  {note}" for n, dt, note in self.rows]
-        lines += ["-" * 48, f"{'total':<12} {fmt_secs(total):>9}"]
+        w = max([12] + [len(n) for n, _, _ in self.rows])
+        lines = [f"{'step':<{w}} {'time':>9}  note", "-" * (w + 36)]
+        lines += [f"{n:<{w}} {fmt_secs(dt):>9}  {note}" for n, dt, note in self.rows]
+        lines += ["-" * (w + 36), f"{'total':<{w}} {fmt_secs(total):>9}"]
         return "\n".join(lines)

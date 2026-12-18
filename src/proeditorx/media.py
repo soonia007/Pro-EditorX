@@ -44,7 +44,10 @@ def probe_file(path: Path, ffprobe: str = "ffprobe") -> dict:
         fps = video.get("r_frame_rate")
         if not fps or fps == "0/0":
             fps = video.get("avg_frame_rate")
-    return {"name": path.name, "dur": round(dur, 3), "fps": fps, "audio": audio}
+    info = {"name": path.name, "dur": round(dur, 3), "fps": fps, "audio": audio}
+    if video:
+        info["w"], info["h"] = int(video.get("width") or 0), int(video.get("height") or 0)
+    return info
 
 
 def track_plan(info: dict, mic_track: int | None, partner_track: int | None) -> dict:

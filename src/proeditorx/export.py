@@ -1,0 +1,203 @@
+"""Phase 3: work/<ep>/edit.json -> output/<ep>.fcpxml + output/<ep>.srt
+
+The .fcpxml points at the original recordings in inbox/<ep>/ (nothing is rendered or
+re-encoded). DaVinci Resolve (free): File > Import > Timeline > pick the .fcpxml.
+Every time is a whole number of frames of the timeline frame rate, so cuts and
+subtitles stay frame-accurate.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from fractions import Fraction
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+from . import media
+from .textclean import phrases
+from .timing import StepTimer
+
+log = logging.getLogger("proeditorx")
+
+FCPXML_VERSION = "1.10"
+
+
+def _load(p: Path):
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def parse_fps(fps: str | None, default: str = "60/1") -> Fraction:
+    try:
+        f = Fraction(fps or default)
+    except (ValueError, ZeroDivisionError):
+        f = Fraction(default)
+    if not 1 <= f <= 240:          # VFR junk such as 1000/1
+        f = Fraction(default)
+    # snap 59.94 / 29.97 style rates that ffprobe sometimes reports oddly
+    for std in (Fraction(24000, 1001), Fraction(30000, 1001), Fraction(60000, 1001)):
+        if abs(f - std) < Fraction(1, 1000):
+            return std
+    return f
+
+
+def rt(frames: int, fps: Fraction) -> str:
+    """FCPXML rational time for a frame count: e.g. 1001/30000s, 5s."""
+    t = Fraction(frames) / fps
+    return f"{t.numerator}s" if t.denominator == 1 else f"{t.numerator}/{t.denominator}s"
+
+
+def to_frames(sec: float, fps: Fraction) -> int:
+    return int(round(Fraction(sec).limit_denominator(1000) * fps))
+
+
+def srt_time(sec: float) -> str:
+    ms = int(round(max(0.0, sec) * 1000))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def timeline(edit: dict, fps: Fraction) -> list[dict]:
+    """Segments in playback order with frame-exact source in/out and timeline offset."""
+    out, at = [], 0
+    for sg in edit["segments"]:
+        src_in = to_frames(sg["ls"], fps)
+        dur = to_frames(sg["le"], fps) - src_in
+        if dur <= 0:
+            continue
+        out.append({**sg, "src_in": src_in, "dur_f": dur, "tl_in": at})
+        at += dur
+    return out
+
+
+def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path], fps: Fraction) -> str:
+    clips = timeline(edit, fps)
+    total = sum(c["dur_f"] for c in clips)
+    fd = rt(1, fps)
+    w, h = files[0].get("w") or 1920, files[0].get("h") or 1080
+    a0 = (files[0].get("audio") or [{}])[0]
+    rate = a0.get("rate") or 48000
+    L = ['<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE fcpxml>", f'<fcpxml version="{FCPXML_VERSION}">',
+         "  <resources>",
+         f'    <format id="r0" frameDuration="{fd}" '
+         f'width="{w}" height="{h}" colorSpace="1-1-1 (Rec. 709)"/>']
+    for i, (f, path) in enumerate(zip(files, media_paths)):
+        aud = f.get("audio") or [{}]
+        L.append(f'    <asset id="a{i}" name={quoteattr(f["name"])} uid={quoteattr(f"{ep}-{i}-{f["name"]}")} '
+                 f'start="0s" duration="{rt(to_frames(f["dur"], fps), fps)}" hasVideo="1" format="r0" '
+                 f'hasAudio="1" audioSources="{len(aud)}" audioChannels="{aud[0].get("ch") or 2}" '
+                 f'audioRate="{aud[0].get("rate") or rate}">')
+        L.append(f'      <media-rep kind="original-media" src={quoteattr(path.resolve().as_uri())}/>')
+        L.append("    </asset>")
+    L += ["  </resources>", "  <library>", f"    <event name={quoteattr(ep)}>",
+          f"      <project name={quoteattr(edit.get('title_th') or ep)}>",
+          f'        <sequence format="r0" duration="{rt(total, fps)}" tcStart="0s" tcFormat="NDF" '
+          f'audioLayout="stereo" audioRate="{"48k" if rate == 48000 else "44.1k"}">',
+          "          <spine>"]
+    for c in clips:
+        name = f'{c["i"]:02d} {c.get("role", "")} {c.get("title_th", "")}'.strip()
+        L.append(f'            <asset-clip ref="a{c["f"]}" name={quoteattr(name)} offset="{rt(c["tl_in"], fps)}" '
+                 f'start="{rt(c["src_in"], fps)}" duration="{rt(c["dur_f"], fps)}" tcFormat="NDF">')
+        note = f'{c.get("beat", "")} | {c.get("reason", "")}'.strip(" |")
+        L.append(f'              <marker start="{rt(c["src_in"], fps)}" duration="{fd}" '
+                 f'value={quoteattr(name)} note={quoteattr(note)}/>')
+        L.append("            </asset-clip>")
+    L += ["          </spine>", "        </sequence>", "      </project>", "    </event>", "  </library>",
+          "</fcpxml>", ""]
+    return "\n".join(L)
+
+
+def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, max_sec: float = 5.0,
+              gap: float = 0.6) -> tuple[str, int]:
+    """Subtitles from the word timestamps, moved onto the timeline. A line breaks at a pause,
+    at max_chars or max_sec; no line crosses a cut. Returns (srt text, number of lines)."""
+    by_file = _words_by_file(segs)
+    lines, n = [], 0
+    for c in timeline(edit, fps):
+        lo = float(Fraction(c["src_in"]) / fps)
+        hi = float(Fraction(c["src_in"] + c["dur_f"]) / fps)
+        tl0 = float(Fraction(c["tl_in"]) / fps)
+        words = [w for w in by_file.get(c["f"], []) if w[1] > lo and w[0] < hi]
+        cues, cur = [], None
+        for ph in phrases(words):
+            txt = ph[2].strip()
+            if not txt:
+                continue
+            if cur and (ph[0] - cur[1] > gap or len(cur[2]) + 1 + len(txt) > max_chars
+                        or ph[1] - cur[0] > max_sec):
+                cues.append(cur)
+                cur = None
+            cur = [ph[0], ph[1], txt] if cur is None else [cur[0], ph[1], f"{cur[2]} {txt}"]
+        if cur:
+            cues.append(cur)
+        for k, (s, e, txt) in enumerate(cues):
+            nxt = cues[k + 1][0] if k + 1 < len(cues) else hi
+            s, e = max(s, lo), min(e + 0.3, nxt, hi)   # short hold so quick lines stay readable
+            if e - s < 0.2:
+                continue
+            n += 1
+            lines += [str(n), f"{srt_time(tl0 + s - lo)} --> {srt_time(tl0 + e - lo)}", txt, ""]
+    return "\n".join(lines), n
+
+
+def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
+    paths = cfg["paths"]
+    work, out_dir, in_dir = paths["work"] / ep, paths["output"], paths["inbox"] / ep
+    edit_p = work / "edit.json"
+    if not edit_p.exists():
+        raise FileNotFoundError(f"{edit_p} not found: run `proeditorx select {ep}` first")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fx, srt = out_dir / f"{ep}.fcpxml", out_dir / f"{ep}.srt"
+    timer = StepTimer()
+    info = {"fcpxml": fx, "srt": srt}
+    if not force and fx.exists() and srt.exists() and min(fx.stat().st_mtime, srt.stat().st_mtime) >= \
+            edit_p.stat().st_mtime:
+        with timer.step("export") as st:
+            st["note"] = "cached"
+        return timer, info
+
+    edit = _load(edit_p)
+    probe_p = work / "probe.json"
+    probe = _load(probe_p)
+    files = probe["files"]
+    media_paths = [in_dir / f["name"] for f in files]
+    with timer.step("media") as st:
+        missing = [p for p in media_paths if not p.exists()]
+        if missing:
+            raise FileNotFoundError(f"recording not found: {missing[0]} (the timeline links to inbox/{ep}/)")
+        if any("w" not in f for f in files):     # probe.json from before Phase 3: add width/height
+            for f, p in zip(files, media_paths):
+                f.update({k: v for k, v in media.probe_file(p, cfg["tools"]["ffprobe"]).items() if k in ("w", "h")})
+            probe_p.write_text(json.dumps(probe, ensure_ascii=False, indent=1), encoding="utf-8")
+        fps = parse_fps(files[0].get("fps"))
+        rates = {str(parse_fps(f.get("fps"))) for f in files}
+        st["note"] = f"{len(files)} file(s), {files[0].get('w')}x{files[0].get('h')} @ {float(fps):.3f} fps"
+        if len(rates) > 1:
+            log.warning("files have different frame rates %s: timeline uses %s", rates, fps)
+
+    with timer.step("fcpxml") as st:
+        fx.write_text(build_fcpxml(ep, edit, files, media_paths, fps), encoding="utf-8")
+        clips = timeline(edit, fps)
+        total = sum(c["dur_f"] for c in clips) / fps
+        st["note"] = f"{len(clips)} clips, {float(total) / 60:.1f} min"
+        info.update(clips=len(clips), minutes=float(total) / 60)
+
+    with timer.step("srt") as st:
+        tr_p = work / "transcript.json"
+        segs = _load(tr_p)["segs"] if tr_p.exists() else []
+        text, n = build_srt(edit, segs, fps)
+        srt.write_text(text, encoding="utf-8-sig")   # BOM: Resolve/Windows read Thai correctly
+        st["note"] = f"{n} subtitles" + ("" if segs else " (no transcript)")
+        info["subs"] = n
+    return timer, info
+
+
+def _words_by_file(segs: list[dict]) -> dict[int, list[list]]:
+    by_file: dict[int, list[list]] = {}
+    for x in segs:
+        ws = x.get("w") or [[x["ls"], x["le"], x["t"], 1.0]]
+        by_file.setdefault(x["f"], []).extend(ws)
+    for ws in by_file.values():
+        ws.sort(key=lambda w: w[0])
+    return by_file

@@ -25,7 +25,7 @@ timing table. Re-running skips finished steps; `--force` redoes everything.
 ```
 proeditorx select ep01 --dry-run   # cost estimate in THB, no API call
 proeditorx select ep01 --target 35 # Claude picks the story -> work/ep01/edit.json
-proeditorx run ep01                # analyze + select
+proeditorx run ep01                # analyze + select + export
 ```
 No API key? Use a Claude Pro chat instead (copy-paste, 0 THB):
 ```
@@ -33,6 +33,14 @@ proeditorx select ep01 --manual    # run again after each pasted answer
 ```
 It writes `work/ep01/manual/1_pass_a_prompt.txt`: paste it into claude.ai, save the
 reply in `1_pass_a_answer.txt`, run again; same for `2_pass_b_*`.
+
+Export the timeline for DaVinci Resolve (free):
+```
+proeditorx export ep01             # -> output/ep01.fcpxml + output/ep01.srt
+```
+In Resolve: File > Import > Timeline... > `ep01.fcpxml` (the recordings stay in
+`inbox/ep01/`; nothing is re-encoded). Subtitles: File > Import > Subtitle... >
+`ep01.srt`, then drag it onto the timeline at the start.
 
 Select writes `edit.json` (segments to keep, in timeline order), `cost.json`
 (tokens, USD, THB) and the raw model answers `select_a.json` / `select_b.json`.

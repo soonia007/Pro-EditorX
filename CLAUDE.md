@@ -49,4 +49,5 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - `proeditorx analyze <ep> [--force] [--no-transcript]`
 - `proeditorx select <ep> [--target 35] [--dry-run] [--force] [--manual]`; `proeditorx run <ep>`
   (--manual = copy-paste through a Claude Pro chat; the user has no API key)
+- `proeditorx export <ep>` -> output/<ep>.fcpxml + .srt; `run` = analyze + select + export
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

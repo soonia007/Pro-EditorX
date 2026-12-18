@@ -69,10 +69,16 @@
       post-check 33 segments (touching clips merged), 34.8 min, 2 cuts not near a pause (needs ANTHROPIC_API_KEY): check cost vs estimate and the story
 - [ ] Tune prompts after reviewing the first edit.json
 
-## Phase 3 — Export
-- [ ] edit.json -> output/<ep>.fcpxml (multi-file sources, no re-encode)
-- [ ] output/<ep>.srt
-- [ ] Verify import in DaVinci Resolve free (File > Import > Timeline)
+## Phase 3 — Export — `proeditorx export <ep> [--force]`; `proeditorx run <ep>` = analyze + select + export
+- [x] edit.json -> output/<ep>.fcpxml (FCPXML 1.10): one asset per recording (media-rep file URI
+      to inbox/<ep>/, nothing rendered/re-encoded), asset-clips in playback order on one spine,
+      all times whole frames of the first file's fps (NTSC rates snapped), a marker per clip
+      (role, Thai title, beat | reason)
+- [x] output/<ep>.srt from word timestamps: Thai phrases, lines break at 0.6 s pauses / 42 chars /
+      5 s, never across a cut, moved onto timeline time; UTF-8 with BOM
+- [x] Old probe.json (no width/height) re-probed automatically; resumable; tests/test_export.py
+- [ ] Verify import in DaVinci Resolve free (File > Import > Timeline) on ep01: media links,
+      cut points, audio tracks (1-track mixed + OBS 3-track), subtitle sync
 
 ## Phase 4 — Monitor
 - [ ] FastAPI + plain HTML/JS UI; confirm before heavy jobs; progress view

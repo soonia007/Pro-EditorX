@@ -1,0 +1,139 @@
+"""Phase 3 export: edit.json -> .fcpxml + .srt (frame-exact, no re-encode)."""
+import json
+import re
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from fractions import Fraction
+
+import pytest
+import yaml
+
+from .conftest import GAME, MIC, PARTNER, make_clip
+from proeditorx import export as ex
+from proeditorx.analyze import analyze
+from proeditorx.config import load_config
+
+pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+
+
+def T(v: str) -> Fraction:
+    assert v.endswith("s"), v
+    return Fraction(v[:-1])
+
+
+@pytest.fixture()
+def proj(tmp_path):
+    for d in ("inbox/ep02", "work", "output", "presets", "prompts"):
+        (tmp_path / d).mkdir(parents=True)
+    make_clip(tmp_path / "inbox/ep02/a 1.mkv", 0, 20, [GAME, MIC, PARTNER])   # space in name
+    make_clip(tmp_path / "inbox/ep02/a 2.mkv", 20, 20, [GAME, MIC, PARTNER])
+    (tmp_path / "presets/keywords_th.txt").write_text("เฮ้ย\n", encoding="utf-8")
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump({"analyze": {"seg_min_sec": 5, "seg_max_sec": 10}}))
+    cfg = load_config(tmp_path / "config.yaml")
+    analyze("ep02", cfg, transcript=False)
+    work = tmp_path / "work/ep02"
+    edit = {"ep": "ep02", "target": [0.1, 1], "total_sec": 0, "title_th": "ทดสอบ & <ตอน>", "summary_th": "",
+            "files": [], "warnings": [], "segments": [
+                {"i": 1, "f": 1, "s": 25.03, "e": 28.0, "ls": 5.03, "le": 8.0, "role": "hook_cold_open",
+                 "beat": "hook", "title_th": "ฉากเด็ด", "reason": "best"},
+                {"i": 2, "f": 0, "s": 2.0, "e": 9.46, "ls": 2.0, "le": 9.46, "role": "intro",
+                 "beat": "setup", "title_th": "เริ่ม", "reason": "intro"},
+                {"i": 3, "f": 1, "s": 21.0, "e": 30.0, "ls": 1.0, "le": 10.0, "role": "peak",
+                 "beat": "win", "title_th": "ชนะ", "reason": "peak"}]}
+    (work / "edit.json").write_text(json.dumps(edit, ensure_ascii=False))
+    # words (local seconds per file); Thai sub-word pieces, one starts with a vowel mark
+    segs = [{"s": 3.0, "e": 5.0, "f": 0, "ls": 3.0, "le": 5.0, "t": "สวัสดีครับ",
+             "w": [[3.0, 3.4, " สวั", 0.9], [3.4, 3.8, "สดี", 0.9], [3.9, 4.6, " ครับ", 0.9]]},
+            {"s": 26.0, "e": 27.5, "f": 1, "ls": 6.0, "le": 7.5, "t": "เฮ้ยยย",
+             "w": [[6.0, 6.5, " เฮ", 0.9], [6.5, 7.5, "้ยยย", 0.9]]}]
+    (work / "transcript.json").write_text(json.dumps({"v": 2, "segs": segs}, ensure_ascii=False))
+    return tmp_path, cfg
+
+
+def test_fcpxml(proj):
+    root, cfg = proj
+    timer, info = ex.export("ep02", cfg)
+    fx = (root / "output/ep02.fcpxml").read_text(encoding="utf-8")
+    tree = ET.fromstring(fx)
+    assert tree.tag == "fcpxml" and tree.get("version") == ex.FCPXML_VERSION
+    fmt = tree.find("resources/format")
+    assert fmt.get("frameDuration") == "1/10s" and fmt.get("width") == "160" and fmt.get("height") == "90"
+    assets = tree.findall("resources/asset")
+    assert len(assets) == 2
+    src = assets[0].find("media-rep").get("src")
+    assert src.startswith("file:///") and src.endswith("a%201.mkv")
+    assert assets[0].get("audioSources") == "3"
+    clips = tree.findall(".//spine/asset-clip")
+    assert [c.get("ref") for c in clips] == ["a1", "a0", "a1"]
+    at = Fraction(0)
+    for c in clips:   # contiguous, every time on a frame boundary
+        assert T(c.get("offset")) == at
+        for k in ("offset", "start", "duration"):
+            assert (T(c.get(k)) * 10).denominator == 1
+        at += T(c.get("duration"))
+        assert c.find("marker") is not None
+    seq = tree.find(".//sequence")
+    assert T(seq.get("duration")) == at
+    assert T(clips[0].get("start")) == Fraction(5)        # 5.03 s snapped to frame 50
+    assert T(clips[1].get("duration")) == Fraction(75, 10)  # 9.46 -> frame 95; 95-20 = 75 frames
+    assert tree.find(".//project").get("name") == "ทดสอบ & <ตอน>"   # escaped and read back
+    assert info["clips"] == 3
+
+
+def test_srt(proj):
+    root, cfg = proj
+    ex.export("ep02", cfg)
+    raw = (root / "output/ep02.srt").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")                 # UTF-8 BOM for Windows/Resolve
+    text = raw.decode("utf-8-sig")
+    blocks = [b.split("\n") for b in text.strip().split("\n\n")]
+    assert [b[2] for b in blocks] == ["เฮ้ยยย", "สวัสดี ครับ", "เฮ้ยยย"]   # hook, intro, peak
+    def secs(t):
+        h, m, rest = t.split(":")
+        s, ms = rest.split(",")
+        return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
+    times = [tuple(map(secs, b[1].split(" --> "))) for b in blocks]
+    # hook clip = source 5.0-8.0 on timeline 0-3: words at 6.0 -> 1.0 s
+    assert times[0][0] == pytest.approx(1.0)
+    # intro starts on the timeline at 3.0, source in 2.0: word at 3.0 -> 4.0 s
+    assert times[1][0] == pytest.approx(4.0)
+    # peak: timeline 3.0 + 7.5 = 10.5, source in 1.0: word at 6.0 -> 15.5 s
+    assert times[2][0] == pytest.approx(15.5)
+    assert all(s < e for s, e in times) and all(a[1] <= b[0] for a, b in zip(times, times[1:]))
+
+
+def test_resumable_and_old_probe(proj):
+    root, cfg = proj
+    probe_p = root / "work/ep02/probe.json"
+    probe = json.loads(probe_p.read_text())
+    for f in probe["files"]:
+        f.pop("w", None), f.pop("h", None)                  # probe.json written before Phase 3
+    probe_p.write_text(json.dumps(probe))
+    ex.export("ep02", cfg)
+    assert json.loads(probe_p.read_text())["files"][0]["w"] == 160
+    timer, _ = ex.export("ep02", cfg)
+    assert timer.rows[0][2] == "cached"
+
+
+def test_missing_media(proj):
+    root, cfg = proj
+    (root / "inbox/ep02/a 2.mkv").unlink()
+    with pytest.raises(FileNotFoundError, match="a 2.mkv"):
+        ex.export("ep02", cfg)
+
+
+def test_cli_export(proj):
+    root, cfg = proj
+    r = subprocess.run(["proeditorx", "--config", str(root / "config.yaml"), "export", "ep02"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "ep02.fcpxml" in r.stdout and "Import > Timeline" in r.stdout
+
+
+def test_parse_fps():
+    assert ex.parse_fps("60/1") == 60
+    assert ex.parse_fps("2997/100") == Fraction(30000, 1001) or ex.parse_fps("2997/100") == Fraction(2997, 100)
+    assert ex.parse_fps("1000/1") == 60 and ex.parse_fps(None) == 60 and ex.parse_fps("0/0") == 60
+    assert ex.rt(3, Fraction(30000, 1001)) == "1001/10000s" and ex.rt(120, Fraction(60)) == "2s"
+    assert ex.srt_time(3661.2345) == "01:01:01,234" or ex.srt_time(3661.2345) == "01:01:01,235"
