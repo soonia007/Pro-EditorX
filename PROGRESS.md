@@ -41,10 +41,28 @@
 - [ ] Ask user to record OBS with separate tracks (1 all, 2 mic, 3 partner)
 - [ ] mlx-whisper has no VAD: check hallucinations on long silences (Mac)
 
-## Phase 2 — Select (Claude API)
-- [ ] Prompt template in prompts/
-- [ ] One call per episode -> work/<ep>/edit.json; cost in THB
-- [ ] Validate edit.json against target_minutes
+## Phase 2 — Select (Claude API) — `proeditorx select <ep> [--target 35] [--dry-run] [--force]`
+- [x] prompts/select_chunk.md (Pass A) and prompts/select_story.md (Pass B, {target_min}/{target_max})
+- [x] Pass A (claude_model_fast): candidates in ~10 chunks, first call alone (writes the prompt
+      cache), rest in parallel, max 5 at once -> id, keep 0-10, beat, title_th (select_a.json)
+- [x] Pass B (claude_model_smart, one streamed call, effort high, server-side refusal fallback):
+      all Pass A ratings + full txt of keep >= 5 only -> title, summary, segments (select_b.json)
+- [x] Prompt caching on system prompts; JSON forced by output_config json_schema; validated
+      (jsonschema + id/range checks in code); invalid -> one retry with the error, then fail
+- [x] Post-check in code: clamp to candidate, one hook_cold_open first (capped at the last pause
+      before 25 s), rest chronological, cuts snapped to a speech pause within 1.5 s (word gaps
+      >= 0.25 s), 0.4 s handles, overlaps merged, total forced into target (drop weakest /
+      add best unused keep >= 5), warnings in edit.json
+- [x] cost.json: tokens (input, output, cache write/read) and USD + THB per call; written even
+      if a later call fails; `history` keeps earlier runs
+- [x] --dry-run: offline token/cost estimate, no API call, no key needed
+- [x] `proeditorx run <ep>` = analyze + select (export joins in Phase 3)
+- [x] Resumable: edit.json reused if newer than candidates.json and same target; Pass A
+      reused when only the target changes
+- [x] Tests with a fake client (tests/test_select.py): parallel cap, caching/schema/fallback
+      params, keep >= 5 filter, retry, chronology, no overlaps, snap + handles, target fit, dry-run
+- [ ] First real run on ep01 (needs ANTHROPIC_API_KEY): check cost vs estimate and the story
+- [ ] Tune prompts after reviewing the first edit.json
 
 ## Phase 3 — Export
 - [ ] edit.json -> output/<ep>.fcpxml (multi-file sources, no re-encode)

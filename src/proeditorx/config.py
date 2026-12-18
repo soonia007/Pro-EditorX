@@ -46,6 +46,27 @@ DEFAULTS: dict[str, Any] = {
         "keywords_file": "keywords_th.txt",
         "txt_max_chars": 300,
     },
+    "claude_model_fast": "claude-haiku-5-5",
+    "claude_model_smart": "claude-opus-5-5",
+    "thb_per_usd": 36.0,
+    "pricing": {  # USD per million tokens; cache writes cost 1.25x input
+        "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
+        "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
+    },
+    "select": {
+        "pass_a_chunks": 10,
+        "max_parallel": 5,
+        "min_keep": 5,
+        "effort_fast": "medium",
+        "effort_smart": "high",
+        "max_tokens_fast": 16000,
+        "max_tokens_smart": 64000,
+        "handle_sec": 0.4,
+        "snap_window_sec": 1.5,
+        "hook_max_sec": 25,
+        "est_thinking_fast": 1500,
+        "est_thinking_smart": 12000,
+    },
 }
 
 

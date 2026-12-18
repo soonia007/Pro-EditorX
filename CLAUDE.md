@@ -40,10 +40,12 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - Never re-encode video. Audio: stream-copy or extract track only.
 - Keep files Claude reads small (compact JSON, trimmed text, no raw transcripts
   in prompts beyond what selection needs).
-- One Claude call per episode for Select; use claude_model_fast for cheap tasks.
+- Select: Pass A rates chunks with claude_model_fast; ONE claude_model_smart call per episode
+  builds the story. Code (not Claude) enforces timing rules.
 - Show cost estimate in THB (thb_per_usd) for API steps.
 
 ## Commands
 - `pip install -e ".[dev,cuda]"` (Win/NVIDIA) or `".[dev,mac]"` (Mac), then `proeditorx doctor`
 - `proeditorx analyze <ep> [--force] [--no-transcript]`
-- `pytest` (needs ffmpeg; builds a synthetic sample)
+- `proeditorx select <ep> [--target 35] [--dry-run] [--force]`; `proeditorx run <ep>`
+- `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

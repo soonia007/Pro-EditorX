@@ -60,5 +60,22 @@ analyze:
 claude_model_fast: claude-haiku-5-5
 claude_model_smart: claude-opus-5-5
 thb_per_usd: 36.0
+pricing:                  # USD per million tokens (cache writes = 1.25x input)
+  claude-haiku-5-5: {input: 0.10, output: 0.50, cache_read: 0.01}
+  claude-opus-5-5: {input: 4.0, output: 20.0, cache_read: 0.20}
+
+select:
+  pass_a_chunks: 10       # Pass A: candidates split into ~N calls
+  max_parallel: 5         # at most N Pass A calls at once
+  min_keep: 5             # Pass B sees full text only for keep >= N
+  effort_fast: medium
+  effort_smart: high
+  max_tokens_fast: 16000
+  max_tokens_smart: 64000
+  handle_sec: 0.4         # added before/after every cut
+  snap_window_sec: 1.5    # move cuts to a speech pause within N s
+  hook_max_sec: 25        # cold-open teaser length cap
+  est_thinking_fast: 1500 # --dry-run guesses for thinking tokens per call
+  est_thinking_smart: 12000
 
 # API key: read from env ANTHROPIC_API_KEY only. Never put it here.

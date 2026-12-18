@@ -17,6 +17,15 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("ep", help="episode folder name inside inbox/")
     an.add_argument("--force", action="store_true", help="redo every step")
     an.add_argument("--no-transcript", action="store_true", help="skip whisper (signals only)")
+    for name, hlp in (("select", "work/<ep>/candidates.json -> work/<ep>/edit.json (Claude)"),
+                      ("run", "analyze + select")):
+        sp = sub.add_parser(name, help=hlp)
+        sp.add_argument("ep", help="episode folder name")
+        sp.add_argument("--target", type=float, help="target length in minutes (range = target +/- 2.5)")
+        sp.add_argument("--dry-run", action="store_true", help="estimate tokens and cost, no API call")
+        sp.add_argument("--force", action="store_true", help="redo the steps")
+        if name == "run":
+            sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -36,7 +45,46 @@ def main(argv: list[str] | None = None) -> int:
         print("\n" + timer.table())
         print(f"\n-> {cfg['paths']['work'] / args.ep / 'candidates.json'}")
         return 0
+    if args.command in ("select", "run"):
+        return _select_cmd(args)
     return 1
+
+
+def _select_cmd(args) -> int:
+    from .config import load_config
+    from .llm import SelectError
+    from .select import select
+    cfg = load_config(args.config)
+    try:
+        if args.command == "run":
+            from .analyze import analyze
+            t = analyze(args.ep, cfg, force=args.force, transcript=not args.no_transcript)
+            print("\n" + t.table())
+        timer, out = select(args.ep, cfg, target=args.target, force=args.force, dry_run=args.dry_run)
+    except (FileNotFoundError, RuntimeError) as e:  # SelectError is a RuntimeError
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    except Exception as e:  # anthropic API errors (auth, rate limit, network)
+        if type(e).__module__.startswith("anthropic"):
+            print(f"ERROR: Claude API: {e}", file=sys.stderr)
+            return 1
+        raise
+    print("\n" + timer.table())
+    if args.dry_run:
+        print(f"\nEstimate ({out['chunks']} Pass A calls + 1 Pass B call), no API call made:")
+        for r in out["calls"]:
+            print(f"  {r['step']:<14} {r['model']:<18} in ~{r['input'] + r['cache_read']:>7,} "
+                  f"out ~{r['output']:>6,}  ~${r['usd']:.3f} = ~{r['thb']:.2f} THB")
+        print(f"  {'total':<14} {'':<18} {'':>20} {'':>12}  ~${out['total_usd']:.3f} = ~{out['total_thb']:.2f} THB")
+        return 0
+    cost = out.get("_cost")
+    print(f"\n{out['title_th']}\n{len(out['segments'])} segments, {out['total_sec'] / 60:.1f} min")
+    for w in out.get("warnings", []):
+        print(f"  ! {w}")
+    if cost:
+        print(f"cost: ${cost['total_usd']:.4f} = {cost['total_thb']:.2f} THB  (work/{args.ep}/cost.json)")
+    print(f"-> {cfg['paths']['work'] / args.ep / 'edit.json'}")
+    return 0
 
 
 if __name__ == "__main__":

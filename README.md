@@ -21,4 +21,12 @@ proeditorx analyze ep01          # reads inbox/ep01/*.mkv|*.mp4 in filename orde
 ```
 Writes `work/ep01/` (probe, transcript, signals, candidates.json) and prints a
 timing table. Re-running skips finished steps; `--force` redoes everything.
+
+```
+proeditorx select ep01 --dry-run   # cost estimate in THB, no API call
+proeditorx select ep01 --target 35 # Claude picks the story -> work/ep01/edit.json
+proeditorx run ep01                # analyze + select
+```
+Select writes `edit.json` (segments to keep, in timeline order), `cost.json`
+(tokens, USD, THB) and the raw model answers `select_a.json` / `select_b.json`.
 Edit `presets/keywords_th.txt` to tune which Thai words boost a segment. See CLAUDE.md and PROGRESS.md.
