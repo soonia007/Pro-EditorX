@@ -66,7 +66,7 @@ DEFAULTS: dict[str, Any] = {
         "max_tokens_smart": 64000,
         "handle_sec": 0.4,
         "snap_window_sec": 1.5,
-        "hook_max_sec": 25,
+        "hook_max_sec": 28,      # cold open <= 30 s after the 0.4 s handles
         "est_thinking_fast": 1500,
         "est_thinking_smart": 12000,
     },

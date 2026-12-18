@@ -14,7 +14,10 @@ from .timing import StepTimer
 log = logging.getLogger("proeditorx")
 
 BEATS = ["hook", "goal", "tension", "peak", "funny", "ending", "filler"]   # as in prompts/select_chunk.md
-ROLES = ["hook_cold_open", "intro", "build", "peak", "resolution", "outro"]
+# beat -> marker colour, as in prompts/select_story.md (code applies it, whatever the model wrote)
+MARKER_COLOR = {"hook": "red", "goal": "blue", "tension": "yellow", "peak": "purple", "funny": "green",
+                "ending": "cyan", "filler": "cream"}
+EVENT_BEATS = {"hook", "tension", "peak", "funny"}          # "something happens"
 
 # Schemas sent to the API (structural only; ranges and ids are checked in code).
 SCHEMA_A = {
@@ -26,18 +29,22 @@ SCHEMA_A = {
         "required": ["id", "keep", "beat", "title_th"], "additionalProperties": False}}},
     "required": ["items"], "additionalProperties": False,
 }
-SCHEMA_B = {
+SCHEMA_B = {   # the output format of prompts/select_story.md
     "type": "object",
     "properties": {
-        "title_th": {"type": "string"},
-        "summary_th": {"type": "string"},
+        "episode_title_th": {"type": "string"},
+        "thumbnail_idea_th": {"type": "string"},
+        "chapters": {"type": "array", "items": {
+            "type": "object", "properties": {"t": {"type": "string"}, "title_th": {"type": "string"}},
+            "required": ["t", "title_th"], "additionalProperties": False}},
         "segments": {"type": "array", "items": {
             "type": "object",
-            "properties": {"id": {"type": "integer"}, "s": {"type": "number"}, "e": {"type": "number"},
-                           "role": {"type": "string", "enum": ROLES}, "reason": {"type": "string"}},
-            "required": ["id", "s", "e", "role", "reason"], "additionalProperties": False}},
+            "properties": {"id": {"type": "integer"}, "beat": {"type": "string", "enum": BEATS},
+                           "marker_color": {"type": "string"}, "note_th": {"type": "string"},
+                           "hook_cold_open": {"type": "boolean"}},
+            "required": ["id", "beat", "marker_color", "note_th", "hook_cold_open"], "additionalProperties": False}},
     },
-    "required": ["title_th", "summary_th", "segments"], "additionalProperties": False,
+    "required": ["episode_title_th", "thumbnail_idea_th", "chapters", "segments"], "additionalProperties": False,
 }
 
 
@@ -120,15 +127,9 @@ def check_b(cands: dict[int, dict]):
         segs = data["segments"]
         if not segs:
             raise ValueError("segments is empty")
-        errs = []
-        for i, sg in enumerate(segs):
-            c = cands.get(sg["id"])
-            if c is None:
-                errs.append(f"segment {i}: unknown id {sg['id']}")
-            elif sg["e"] <= sg["s"]:
-                errs.append(f"segment {i}: e must be > s")
-        if sum(sg["role"] == "hook_cold_open" for sg in segs) > 1:
-            errs.append("at most one hook_cold_open segment")
+        errs = [f"segment {i}: unknown id {sg['id']}" for i, sg in enumerate(segs) if sg["id"] not in cands]
+        if sum(bool(sg["hook_cold_open"]) for sg in segs) > 1:
+            errs.append("at most one segment may have hook_cold_open true")
         if errs:
             raise ValueError("; ".join(errs[:10]))
     return check
@@ -184,7 +185,7 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
 
     def finish(sg: dict) -> dict | None:
         c = cands[sg["id"]]
-        s, e = max(sg["s"], c["s"]), min(sg["e"], c["e"])   # stay inside the candidate
+        s, e = max(sg.get("s", c["s"]), c["s"]), min(sg.get("e", c["e"]), c["e"])   # stay inside the candidate
         s, ok1 = snap(s, gaps, window)
         if sg["role"] == "hook_cold_open" and e - s > hook_max:
             # end the teaser at the last pause before the cap (not mid-word)
@@ -193,21 +194,25 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
         e, ok2 = snap(e, gaps, window)
         if not (ok1 and ok2):
             sg_n = sum(not x for x in (ok1, ok2))
-            warn.append(f"id {sg['id']}: {sg_n} cut(s) not near a pause")
+            warn.append(f"ช่วง {sg['id']}: จุดตัด {sg_n} จุดไม่ตรงช่วงหยุดพูด (ฟังตรงนี้ใน DaVinci)")
         lo, hi = file_bounds(c["f"])
         s, e = max(lo, s - handle), min(hi, e + handle)
         if e - s < 2.0:
-            warn.append(f"id {sg['id']}: dropped (shorter than 2 s after checks)")
+            warn.append(f"ช่วง {sg['id']}: ตัดทิ้ง (สั้นกว่า 2 วินาที)")
             return None
         r = rated.get(sg["id"], {})
+        beat = "hook" if sg["role"] == "hook_cold_open" else (sg.get("beat") or r.get("beat") or "filler")
         return {"cand": sg["id"], "f": c["f"], "s": round(s, 2), "e": round(e, 2), "role": sg["role"],
-                "beat": r.get("beat", ""), "title_th": r.get("title_th", ""), "keep": r.get("keep", 0),
+                "beat": beat, "marker_color": MARKER_COLOR.get(beat, "cream"),
+                "title_th": r.get("title_th", ""), "keep": r.get("keep", 0),
                 "score": c["score"], "reason": sg.get("reason", "")}
 
-    hooks = [x for x in (finish(sg) for sg in raw["segments"] if sg["role"] == "hook_cold_open") if x]
-    body = [x for x in (finish(sg) for sg in raw["segments"] if sg["role"] != "hook_cold_open") if x]
+    plan = [{"id": sg["id"], "beat": sg["beat"], "reason": sg.get("note_th", ""),
+             "role": "hook_cold_open" if sg.get("hook_cold_open") else sg["beat"]} for sg in raw["segments"]]
+    hooks = [x for x in (finish(sg) for sg in plan if sg["role"] == "hook_cold_open") if x]
+    body = [x for x in (finish(sg) for sg in plan if sg["role"] != "hook_cold_open") if x]
     if not hooks:
-        warn.append("no hook_cold_open from the model")
+        warn.append("ไม่มี cold open (hook_cold_open) จาก Claude")
 
     def merge(segs: list[dict]) -> list[dict]:
         segs = sorted(segs, key=lambda x: x["s"])
@@ -230,11 +235,11 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
     lo_s, hi_s = tmin * 60, tmax * 60
     # too long: drop the weakest body segments (never the intro/outro if avoidable)
     while total(body) > hi_s and len(body) > 1:
-        protect = {"intro", "outro"}
+        protect = {"goal", "ending", "peak"}
         pool = [x for x in body if x["role"] not in protect] or body
         weakest = min(pool, key=lambda x: (x["keep"], x["score"]))
         body.remove(weakest)
-        warn.append(f"dropped cand {weakest['cand']} to fit {tmax:g} min")
+        warn.append(f"ตัดช่วง {weakest['cand']} ออก ให้ไม่เกิน {tmax:g} นาที")
     # too short: add the best unused candidates rated keep >= min_keep
     used = set()
     for x in body + hooks:
@@ -244,16 +249,107 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
     while total(body) < lo_s and spare:
         r = spare.pop(0)
         c = cands[r["id"]]
-        x = finish({"id": r["id"], "s": c["s"], "e": c["e"], "role": "build", "reason": "added by post-check"})
+        x = finish({"id": r["id"], "role": r.get("beat", "filler"), "beat": r.get("beat", "filler"),
+                    "reason": "โปรแกรมเติมให้ครบความยาว"})
         if x:
             body = merge(body + [x])
-            warn.append(f"added cand {r['id']} to reach {tmin:g} min")
+            warn.append(f"เติมช่วง {r['id']} ให้ครบ {tmin:g} นาที")
     t = total(body)
     if t < lo_s:
-        warn.append(f"total {t / 60:.1f} min is below {tmin:g} min: not enough good material")
+        warn.append(f"รวม {t / 60:.1f} นาที สั้นกว่า {tmin:g} นาที: ช่วงดีๆ มีไม่พอ")
     if t > hi_s:
-        warn.append(f"total {t / 60:.1f} min is above {tmax:g} min")
-    return hooks[:1] + body, warn
+        warn.append(f"รวม {t / 60:.1f} นาที ยาวกว่า {tmax:g} นาที")
+    final = hooks[:1] + body
+    warn += structure_warnings(final)
+    return final, warn
+
+
+def structure_warnings(final: list[dict]) -> list[str]:
+    """The prompt's structure rules that code can measure (reported, not forced)."""
+    out: list[str] = []
+    starts, t = [], 0.0
+    for x in final:
+        starts.append(t)
+        t += x["e"] - x["s"]
+    total = t or 1.0
+    body = [(x, st) for x, st in zip(final, starts) if x["role"] != "hook_cold_open"]
+    if final and final[0]["role"] == "hook_cold_open" and final[0]["e"] - final[0]["s"] > 31:
+        out.append("cold open ยาวเกิน 30 วินาที")
+    if not any(x["beat"] == "goal" and st <= 150 for x, st in body):
+        out.append("ไม่มีฉาก goal ใน 2 นาทีแรก (คนดูอาจไม่รู้ว่าตอนนี้จะทำอะไร)")
+    peaks = [(x, st) for x, st in body if x["beat"] == "peak"]
+    if not peaks:
+        out.append("ไม่มีฉาก peak")
+    else:
+        x, st = max(peaks, key=lambda p: (p[0]["keep"], p[0]["score"]))
+        if not 0.70 <= st / total <= 0.85:
+            out.append(f"peak หลักอยู่ที่ {100 * st / total:.0f}% ของตอน (แนะนำ 70-85%)")
+    for (a, _), (b, st) in zip(body, body[1:]):
+        if a["beat"] not in EVENT_BEATS and b["beat"] not in EVENT_BEATS:
+            out.append(f"ฉากเรียบๆ ติดกัน 2 ฉาก ที่ {int(st // 60)}:{int(st % 60):02d}")
+    last = 0.0
+    for x, st in [(x, st) for x, st in zip(final, starts) if x["beat"] in EVENT_BEATS] + [(None, total)]:
+        if st - last > 180:
+            out.append(f"ไม่มีอะไรเกิดขึ้นนานกว่า 3 นาที ช่วง {int(last // 60)}:{int(last % 60):02d}-{int(st // 60)}:{int(st % 60):02d}")
+        if x is not None:
+            last = st + (x["e"] - x["s"])
+    return out
+
+
+def _parse_t(t: str) -> float | None:
+    try:
+        parts = [float(p) for p in str(t).strip().split(":")]
+    except ValueError:
+        return None
+    v = 0.0
+    for p in parts:
+        v = v * 60 + p
+    return v
+
+
+def fmt_t(sec: float) -> str:
+    sec = int(round(sec))
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def anchor_chapters(chapters: list[dict], final: list[dict]) -> list[dict]:
+    """Tie Claude's chapters to the nearest scene start of the real cut ("i" = scene number)."""
+    starts, t = [], 0.0
+    for x in final:
+        starts.append(t)
+        t += x["e"] - x["s"]
+    out: dict[int, str] = {}
+    for ch in chapters:
+        sec = _parse_t(ch.get("t", ""))
+        if sec is None or not final:
+            continue
+        k = min(range(len(final)), key=lambda j: abs(starts[j] - sec))
+        out.setdefault(final[k]["i"], ch.get("title_th", "").strip())
+    if final and final[0]["i"] not in out:
+        out[final[0]["i"]] = "เปิดตอน"
+    return [{"i": i, "title_th": tt} for i, tt in sorted(out.items())]
+
+
+def chapter_times(edit: dict) -> list[dict]:
+    """Chapter times on the timeline as exported (turned-off scenes removed), YouTube rules:
+    first at 00:00, at least 10 s apart."""
+    on = [x for x in edit["segments"] if not x.get("skip")]
+    starts, t = {}, 0.0
+    for x in on:
+        starts[x["i"]] = t
+        t += x["e"] - x["s"]
+    out: list[dict] = []
+    for ch in edit.get("chapters", []):
+        i = ch["i"]
+        nxt = [x["i"] for x in on if x["i"] >= i]       # a turned-off scene: move to the next one
+        if not nxt:
+            continue
+        sec = 0.0 if not out else starts[nxt[0]]
+        if out and sec - out[-1]["sec"] < 10:
+            continue
+        out.append({"t": fmt_t(sec), "sec": round(sec, 1), "title_th": ch["title_th"]})
+    return out
 
 
 # ---------------------------------------------------------------- cost
@@ -303,10 +399,13 @@ def write_edit(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[dic
         for i, x in enumerate(final, 1):
             off = files[x["f"]]["off"]
             x.update({"i": i, "ls": round(x["s"] - off, 2), "le": round(x["e"] - off, 2)})
+        chapters = anchor_chapters(raw.get("chapters", []), final)
         edit = {"ep": ep, "target": [tmin, tmax], "total_sec": round(tot, 1),
-                "title_th": raw["title_th"], "summary_th": raw["summary_th"],
+                "title_th": raw["episode_title_th"], "thumbnail_idea_th": raw.get("thumbnail_idea_th", ""),
+                "chapters": chapters,
                 "files": [{"name": f["name"], "off": f["off"], "dur": f["dur"], "fps": f.get("fps")} for f in files],
                 "segments": final, "warnings": warns}
+        edit["chapters_t"] = chapter_times(edit)
         _dump(work / "edit.json", edit, indent=1)
         st["note"] = f"{len(final)} segments, {tot / 60:.1f} min, {len(warns)} warning(s)"
     return edit

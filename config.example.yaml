@@ -83,7 +83,7 @@ select:
   max_tokens_smart: 64000
   handle_sec: 0.4         # added before/after every cut
   snap_window_sec: 1.5    # move cuts to a speech pause within N s
-  hook_max_sec: 25        # cold-open teaser length cap
+  hook_max_sec: 28        # cold open: 28 s + handles = max 30 s (story prompt rule)
   est_thinking_fast: 1500 # --dry-run guesses for thinking tokens per call
   est_thinking_smart: 12000
 

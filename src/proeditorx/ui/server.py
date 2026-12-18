@@ -282,7 +282,11 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             cost = json.loads(cost_p.read_text(encoding="utf-8"))
             info["cost_thb"] = cost.get("total_thb")
         out = c["paths"]["output"]
-        info["outputs"] = [str(p) for p in (out / f"{ep}.fcpxml", out / f"{ep}.srt") if p.exists()]
+        info["outputs"] = [str(p) for p in (out / f"{ep}.fcpxml", out / f"{ep}.srt", out / f"{ep}_markers.edl",
+                                             out / f"{ep}_youtube.txt") if p.exists()]
+        if "edit" in info and info["edit"].get("chapters"):
+            from ..select import chapter_times
+            info["edit"]["chapters_t"] = chapter_times(info["edit"])
         return info
 
     @app.post("/api/episodes/{ep}/upload")

@@ -126,7 +126,7 @@ def _export_cmd(args) -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     print("\n" + timer.table())
-    print(f"\n-> {info['fcpxml']}\n-> {info['srt']}")
+    print("\n" + "\n".join(f"-> {info[k]}" for k in ("fcpxml", "srt", "markers", "youtube")))
     print("DaVinci Resolve: File > Import > Timeline... > pick the .fcpxml (keep 'Automatically import "
           "source clips into media pool' on). Subtitles: File > Import > Subtitle... > pick the .srt, "
           "then drag it onto the timeline at 00:00.")

@@ -98,12 +98,10 @@ def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path]
           f'audioLayout="stereo" audioRate="{"48k" if rate == 48000 else "44.1k"}">',
           "          <spine>"]
     for c in clips:
-        name = f'{c["i"]:02d} {c.get("role", "")} {c.get("title_th", "")}'.strip()
+        name = f'{c["i"]:02d} {c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
         L.append(f'            <asset-clip ref="a{c["f"]}" name={quoteattr(name)} offset="{rt(c["tl_in"], fps)}" '
                  f'start="{rt(c["src_in"], fps)}" duration="{rt(c["dur_f"], fps)}" tcFormat="NDF">')
-        note = f'{c.get("beat", "")} | {c.get("reason", "")}'.strip(" |")
-        L.append(f'              <marker start="{rt(c["src_in"], fps)}" duration="{fd}" '
-                 f'value={quoteattr(name)} note={quoteattr(note)}/>')
+        # markers come from <ep>_markers.edl (DaVinci keeps their colours; FCPXML markers have none)
         L.append("            </asset-clip>")
     L += ["          </spine>", "        </sequence>", "      </project>", "    </event>", "  </library>",
           "</fcpxml>", ""]
@@ -148,6 +146,45 @@ def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, 
     return "\n".join(lines), n
 
 
+RESOLVE_COLOR = {"red": "ResolveColorRed", "blue": "ResolveColorBlue", "yellow": "ResolveColorYellow",
+                 "purple": "ResolveColorPurple", "green": "ResolveColorGreen", "cyan": "ResolveColorCyan",
+                 "cream": "ResolveColorCream"}
+OLD_ROLE_COLOR = {"hook_cold_open": "red", "intro": "blue", "build": "yellow", "peak": "purple",
+                  "resolution": "cyan", "outro": "cyan"}   # edit.json files made before beats had colours
+
+
+def tc(frames: int, fps: Fraction) -> str:
+    base = round(float(fps))            # non-drop-frame timecode
+    s, f = divmod(frames, base)
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}:{f:02d}"
+
+
+def build_markers_edl(ep: str, edit: dict, fps: Fraction) -> tuple[str, int]:
+    """One coloured timeline marker per scene, in the EDL form DaVinci Resolve reads with
+    Timelines > Import > Timeline Markers from EDL."""
+    L = [f"TITLE: {ep} markers", "FCM: NON-DROP FRAME", ""]
+    n = 0
+    for c in timeline(edit, fps):
+        color = c.get("marker_color") or OLD_ROLE_COLOR.get(c.get("role", ""), "cream")
+        name = f'{c["i"]:02d} {c.get("beat") or c.get("role", "")} · {c.get("title_th", "")}'.replace("|", "/")
+        n += 1
+        a, b = tc(c["tl_in"], fps), tc(c["tl_in"] + 1, fps)
+        L += [f"{n:03d}  001      V     C        {a} {b} {a} {b}  ",
+              f" |C:{RESOLVE_COLOR.get(color, 'ResolveColorCream')} |M:{name} |D:1", ""]
+    return "\n".join(L), n
+
+
+def build_youtube_txt(edit: dict) -> str:
+    from .select import chapter_times
+    L = [edit.get("title_th", "")]
+    if edit.get("thumbnail_idea_th"):
+        L += ["", "ไอเดียภาพปก: " + edit["thumbnail_idea_th"]]
+    ch = chapter_times(edit) if edit.get("chapters") else []
+    if ch:
+        L += ["", "Chapters:"] + [f'{c["t"]} {c["title_th"]}' for c in ch]
+    return "\n".join(L) + "\n"
+
+
 def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
     paths = cfg["paths"]
     work, out_dir, in_dir = paths["work"] / ep, paths["output"], paths["inbox"] / ep
@@ -156,9 +193,11 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         raise FileNotFoundError(f"{edit_p} not found: run `proeditorx select {ep}` first")
     out_dir.mkdir(parents=True, exist_ok=True)
     fx, srt = out_dir / f"{ep}.fcpxml", out_dir / f"{ep}.srt"
+    edl, yt = out_dir / f"{ep}_markers.edl", out_dir / f"{ep}_youtube.txt"
     timer = StepTimer()
-    info = {"fcpxml": fx, "srt": srt}
-    if not force and fx.exists() and srt.exists() and min(fx.stat().st_mtime, srt.stat().st_mtime) >= \
+    info = {"fcpxml": fx, "srt": srt, "markers": edl, "youtube": yt}
+    outs = (fx, srt, edl, yt)
+    if not force and all(p.exists() for p in outs) and min(p.stat().st_mtime for p in outs) >= \
             edit_p.stat().st_mtime:
         with timer.step("export") as st:
             st["note"] = "cached"
@@ -197,6 +236,12 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         srt.write_text(text, encoding="utf-8-sig")   # BOM: Resolve/Windows read Thai correctly
         st["note"] = f"{n} subtitles" + ("" if segs else " (no transcript)")
         info["subs"] = n
+
+    with timer.step("markers") as st:
+        text, n = build_markers_edl(ep, edit, fps)
+        edl.write_text(text, encoding="utf-8")
+        yt.write_text(build_youtube_txt(edit), encoding="utf-8-sig")
+        st["note"] = f"{n} coloured markers, YouTube title + chapters"
     return timer, info
 
 
