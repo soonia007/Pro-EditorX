@@ -57,8 +57,9 @@ analyze:
   keywords_file: keywords_th.txt   # in presets/
   txt_max_chars: 300
 
-# Select: auto = Claude API if ANTHROPIC_API_KEY is set, else copy-paste via a Claude Pro chat
-select_mode: auto        # auto | api | manual
+# Select scenes: manual = Claude Pro chat on claude.ai (copy-paste, no API cost)
+#                api = Claude API (automatic, paid) | auto = API if ANTHROPIC_API_KEY is set
+select_mode: manual
 
 ui:
   host: 127.0.0.1         # local only

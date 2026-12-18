@@ -23,7 +23,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from .. import doctor, media
-from ..config import load_config
+from ..config import load_config, select_mode
 
 log = logging.getLogger("proeditorx")
 STATIC = Path(__file__).parent / "static"
@@ -115,10 +115,7 @@ def set_config_values(cfg_path: Path, example: Path, values: dict[str, Any]) -> 
 
 
 def resolve_mode(cfg: dict) -> str:
-    m = cfg.get("select_mode", "auto")
-    if m in ("api", "manual"):
-        return m
-    return "api" if os.environ.get("ANTHROPIC_API_KEY") else "manual"
+    return select_mode(cfg)
 
 
 def open_in_os(path: Path) -> None:
@@ -176,7 +173,7 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
     def get_settings():
         c = cfg()
         return {"target_minutes": c["target_minutes"], "whisper_model": c["whisper_model"],
-                "select_mode": c.get("select_mode", "auto"), "resolved_mode": resolve_mode(c),
+                "select_mode": c.get("select_mode", "manual"), "resolved_mode": resolve_mode(c),
                 "whisper_models": WHISPER_MODELS, "api_key": bool(os.environ.get("ANTHROPIC_API_KEY"))}
 
     @app.post("/api/settings")
@@ -212,6 +209,19 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         s = {"name": ep, "files": len(files), "gb": round(sum(f.stat().st_size for f in files) / 1e9, 2),
              "analyzed": cand.exists(), "selected": edit.exists(),
              "exported": fx.exists() and (not edit.exists() or fx.stat().st_mtime >= edit.stat().st_mtime)}
+        probe_p = work / "probe.json"
+        if probe_p.exists():
+            try:
+                s["hours"] = round(json.loads(probe_p.read_text(encoding="utf-8"))["dur"] / 3600, 2)
+            except (ValueError, KeyError):
+                pass
+        if edit.exists():
+            try:
+                ed = json.loads(edit.read_text(encoding="utf-8"))
+                s["title"] = ed.get("title_th", "")
+                s["final_min"] = round(sum(x["e"] - x["s"] for x in ed["segments"] if not x.get("skip")) / 60, 1)
+            except (ValueError, KeyError):
+                pass
         j = runner.busy()
         s["running"] = bool(j and j.ep == ep)
         return s

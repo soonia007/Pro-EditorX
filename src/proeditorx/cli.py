@@ -25,7 +25,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--dry-run", action="store_true", help="estimate tokens and cost, no API call")
         sp.add_argument("--force", action="store_true", help="redo the steps")
         sp.add_argument("--manual", action="store_true",
-                        help="use a Claude Pro chat (claude.ai) by copy-paste instead of the API")
+                        help="use a Claude Pro chat (claude.ai) by copy-paste (default: config select_mode)")
+        sp.add_argument("--api", action="store_true", help="use the Claude API even if select_mode is manual")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
     ui = sub.add_parser("ui", help="open the web UI (everything from the browser)")
@@ -77,8 +78,10 @@ def _select_cmd(args) -> int:
             from .analyze import analyze
             t = analyze(args.ep, cfg, force=args.force, transcript=not args.no_transcript)
             print("\n" + t.table())
+        from .config import select_mode
+        manual = args.manual or (select_mode(cfg) == "manual" and not args.dry_run and not args.api)
         timer, out = select(args.ep, cfg, target=args.target, force=args.force, dry_run=args.dry_run,
-                            manual=args.manual)
+                            manual=manual)
     except ManualStep as m:
         print(f"\n{m}\n")
         for f in m.files:

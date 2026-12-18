@@ -46,7 +46,7 @@ DEFAULTS: dict[str, Any] = {
         "keywords_file": "keywords_th.txt",
         "txt_max_chars": 300,
     },
-    "select_mode": "auto",   # auto = API if ANTHROPIC_API_KEY is set, else manual (Claude Pro chat)
+    "select_mode": "manual",  # manual = Claude Pro chat (copy-paste) | api | auto (API if a key is set)
     "ui": {"host": "127.0.0.1", "port": 8765},
     "claude_model_fast": "claude-haiku-5-5",
     "claude_model_smart": "claude-opus-5-5",
@@ -100,3 +100,12 @@ def load_config(path: Path | str | None = None) -> dict[str, Any]:
     cfg["_file"] = cfg_path
     cfg["paths"] = {k: (root / v).resolve() for k, v in cfg["paths"].items()}
     return cfg
+
+
+def select_mode(cfg: dict) -> str:
+    """'manual' (Claude Pro chat, copy-paste) or 'api'."""
+    import os
+    m = cfg.get("select_mode", "manual")
+    if m in ("api", "manual"):
+        return m
+    return "api" if os.environ.get("ANTHROPIC_API_KEY") else "manual"

@@ -96,6 +96,10 @@
       select mode) saved into config.yaml keeping its comments
 - [x] Tests: tests/test_ui.py (API, full Claude Pro flow, upload, skip, origin check); checked in
       Chromium (Playwright) end to end, no JS errors
+- [x] Redesign: modern dark UI (stepper, stat tiles, episode composition bar by role, toggle
+      switches, guided 4-step Claude Pro card, toasts, floating job dock, settings sheet)
+- [x] Scene selection defaults to Claude Pro (select_mode: manual) in the UI and the CLI;
+      `--api` or select_mode: api for the Claude API
 - [ ] Cancel a running job; video preview of a segment in the browser
 
 ## Phase 5 — Excitement
