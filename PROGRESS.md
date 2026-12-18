@@ -100,6 +100,8 @@
       switches, guided 4-step Claude Pro card, toasts, floating job dock, settings sheet)
 - [x] Scene selection defaults to Claude Pro (select_mode: manual) in the UI and the CLI;
       `--api` or select_mode: api for the Claude API
+- [x] Step 3 has a Claude Pro | Claude API switch (both modes usable; Pro is the default);
+      API mode without a key shows how to set it and keeps the start button off
 - [ ] Cancel a running job; video preview of a segment in the browser
 
 ## Phase 5 — Excitement

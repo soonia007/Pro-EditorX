@@ -262,7 +262,8 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         hours = sum(r["dur"] for r in rows) / 3600
         info.update(file_list=rows, hours=round(hours, 2),
                     analyze_min=round(hours * MIN_PER_HOUR.get(c["whisper_model"], 3.6) + 1, 1),
-                    mode=resolve_mode(c), target=c["target_minutes"])
+                    mode=resolve_mode(c), target=c["target_minutes"],
+                    api_key=bool(os.environ.get("ANTHROPIC_API_KEY")))
         cand = work / "candidates.json"
         if cand.exists():
             cd = json.loads(cand.read_text(encoding="utf-8"))

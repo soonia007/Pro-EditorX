@@ -194,6 +194,12 @@ dialog::backdrop { background:rgba(5,6,10,.65); backdrop-filter:blur(4px); }
 .seg-ctl label:has(input:checked) { border-color:rgba(139,92,246,.6); background:rgba(139,92,246,.08); }
 .seg-ctl input { margin-top:3px; accent-color:var(--a1); }
 .seg-ctl small { display:block; color:var(--mut); font-size:12px; }
+.modesw { display:inline-flex; background:var(--surface2); border:1px solid var(--line2); border-radius:12px; padding:3px; gap:2px; }
+.modesw button { border:0; background:transparent; color:var(--mut); padding:6px 12px; border-radius:9px; cursor:pointer; font-size:13px;
+                 font-weight:500; display:inline-flex; align-items:center; gap:6px; }
+.modesw button:hover:not(.on) { color:var(--text); }
+.modesw button.on { background:var(--grad); color:#fff; box-shadow:0 4px 14px -6px rgba(99,102,241,.9); }
+.modesw button:disabled { opacity:.5; cursor:not-allowed; }
 .empty { text-align:center; padding:90px 20px; color:var(--mut); }
 .empty .big { width:64px; height:64px; margin:0 auto 14px; border-radius:18px; background:var(--grad); display:grid; place-items:center; }
 .empty .big svg { width:28px; height:28px; stroke:#fff; }
@@ -233,7 +239,6 @@ details summary { cursor:pointer; color:var(--mut); font-size:12.5px; margin:8px
       <div class="seg-ctl">
         <label><input type="radio" name="sMode" value="manual"><span>Claude Pro <small>copy-paste ใน claude.ai · ไม่เสียค่า API</small></span></label>
         <label><input type="radio" name="sMode" value="api"><span>Claude API <small>อัตโนมัติทั้งหมด · เสียค่า API (~10–20 บาท/ตอน)</small></span></label>
-        <label><input type="radio" name="sMode" value="auto"><span>อัตโนมัติ <small>มี API key ใช้ API, ไม่มีใช้ Claude Pro</small></span></label>
       </div><p class="small mut" id="keyNote"></p></div>
   </div>
   <div class="dlg-f"><button class="btn ghost" onclick="dlgSettings.close()">ยกเลิก</button>
@@ -315,8 +320,8 @@ async function openSettings() {
                 "large-v3-turbo": "เหมือน turbo", "medium": "เล็ก · ใช้กับการ์ดจอที่แรมน้อย"};
   $("#wModels").innerHTML = settings.whisper_models.filter(m => m !== "large-v3-turbo").map(m => `<label><input type="radio" name="wModel" value="${m}"
      ${m === settings.whisper_model ? "checked" : ""}><span>${m}<small>${desc[m] || ""}</small></span></label>`).join("");
-  document.querySelector(`input[name=sMode][value=${settings.select_mode}]`).checked = true;
-  $("#keyNote").textContent = settings.api_key ? "✓ พบ ANTHROPIC_API_KEY ในเครื่อง" : "ไม่พบ ANTHROPIC_API_KEY ในเครื่อง: ใช้ Claude Pro ได้เลย";
+  document.querySelector(`input[name=sMode][value=${settings.resolved_mode}]`).checked = true;
+  $("#keyNote").textContent = settings.api_key ? "✓ พบ ANTHROPIC_API_KEY ในเครื่อง ใช้ได้ทั้ง 2 โหมด" : "ไม่พบ ANTHROPIC_API_KEY ในเครื่อง: โหมด Claude API ต้องตั้ง key ก่อน";
   dlgSettings.showModal();
 }
 async function saveSettings() {
@@ -324,6 +329,14 @@ async function saveSettings() {
           whisper_model: document.querySelector("input[name=wModel]:checked").value,
           select_mode: document.querySelector("input[name=sMode]:checked").value});
         dlgSettings.close(); toast("บันทึกการตั้งค่าแล้ว"); loadStatus(); if (cur) loadEp(cur); }
+  catch (e) { fail(e); }
+}
+
+async function setMode(m) {
+  if (epData && epData.mode === m) return;
+  try { await post("/api/settings", {select_mode: m});
+        toast(m === "api" ? "เปลี่ยนเป็น Claude API แล้ว" : "เปลี่ยนเป็น Claude Pro แล้ว");
+        await loadStatus(); if (cur) await loadEp(cur); }
   catch (e) { fail(e); }
 }
 
@@ -369,7 +382,7 @@ function render() {
   const e = epData, running = job && job.state === "running", ss = stepState(e);
   const ed = e.edit, segs = ed ? ed.segments : [];
   const onSec = segs.filter(s => !s.skip).reduce((a, s) => a + s.e - s.s, 0);
-  const names = ["วิดีโอ", "วิเคราะห์", e.mode === "api" ? "เลือกฉาก (API)" : "Claude Pro", "ตรวจฉาก", "Export"];
+  const names = ["วิดีโอ", "วิเคราะห์", "เลือกฉาก", "ตรวจฉาก", "Export"];
   const cls = i => (ss.done[i] ? "done" : "") + (ss.cur === i ? " cur" : "");
   const modeTxt = e.mode === "api" ? "Claude API" : "Claude Pro";
   const inRange = onSec / 60 >= e.target[0] && onSec / 60 <= e.target[1];
@@ -414,13 +427,21 @@ function render() {
 
   <div class="card ${cls(2)}" id="c2">
     <div class="card-h"><div class="ic">${ss.done[2] ? ic("check") : ic("spark")}</div>
-      <div class="grow"><h2>เลือกฉากด้วย ${e.mode === "api" ? "Claude API" : "Claude Pro"}</h2><p>${e.mode === "api" ? "Claude API ให้คะแนนทุกช่วง แล้วเรียงเป็นเรื่องให้อัตโนมัติ" : "copy ข้อความไปถาม Claude Pro ใน claude.ai 2 รอบ แล้ววางคำตอบกลับมา"}</p></div>
-      ${e.selected ? `<button class="btn ghost" ${running ? "disabled" : ""} onclick="${e.mode === "api" ? "startSelectApi()" : "resetManual()"}">${ic("redo", "sm")} เลือกใหม่</button>` : ""}</div>
+      <div class="grow"><h2>เลือกฉากด้วย Claude</h2><p>${e.mode === "api"
+        ? "Claude API ให้คะแนนทุกช่วง แล้วเรียงเป็นเรื่องให้อัตโนมัติ · เสียค่า API เล็กน้อย"
+        : "copy ข้อความไปถาม Claude Pro ใน claude.ai 2 รอบ แล้ววางคำตอบกลับมา · ไม่เสียค่า API"}</p></div>
+      <div class="modesw" title="เลือกวิธีเลือกฉาก">
+        <button class="${e.mode === "manual" ? "on" : ""}" ${running ? "disabled" : ""} onclick="setMode('manual')">${ic("spark", "sm")} Claude Pro</button>
+        <button class="${e.mode === "api" ? "on" : ""}" ${running ? "disabled" : ""} onclick="setMode('api')">${ic("coin", "sm")} Claude API</button></div>
+      ${e.selected ? `<button class="btn ghost" ${running || (e.mode === "api" && !e.api_key) ? "disabled" : ""} onclick="${e.mode === "api" ? "startSelectApi()" : "resetManual()"}">${ic("redo", "sm")} เลือกใหม่</button>` : ""}</div>
     <div class="card-b">
+    ${e.mode === "api" && !e.api_key ? `<div class="callout warn">${ic("alert", "sm")}<div><b>ยังไม่มี API key ในเครื่อง</b><br>
+        สร้าง key ที่ console.anthropic.com (เติมเครดิตก่อน) แล้วรันใน cmd: <span class="mono">setx ANTHROPIC_API_KEY "sk-ant-…"</span>
+        จากนั้นปิดหน้าต่างดำแล้วเปิด ProEditorX.bat ใหม่ · หรือ <a href="#" onclick="setMode('manual');return false">ใช้ Claude Pro แทน</a></div></div>` : ""}
     ${!e.analyzed ? `<div class="callout info">${ic("alert", "sm")} ต้องวิเคราะห์ก่อน</div>`
-      : e.selected ? `<div class="callout ok">${ic("check", "sm")} เลือกแล้ว ${segs.length} ฉาก · ดูและปรับได้ในขั้นตรวจฉาก</div>`
+      : e.selected ? `<div class="callout ok">${ic("check", "sm")} เลือกแล้ว ${segs.length} ฉาก · ดูและปรับได้ในขั้นตรวจฉาก · กด "เลือกใหม่" เพื่อเลือกด้วยโหมดที่เลือกอยู่</div>`
       : e.mode === "api" ? `<div class="row"><button class="btn" onclick="estimate()" ${running ? "disabled" : ""}>${ic("coin", "sm")} ประเมินค่าใช้จ่าย</button>
-          <button class="btn pri" ${running ? "disabled" : ""} onclick="startSelectApi()">${ic("spark", "sm")} เริ่มเลือกฉาก</button>
+          <button class="btn pri" ${running || !e.api_key ? "disabled" : ""} onclick="startSelectApi()">${ic("spark", "sm")} เริ่มเลือกฉาก</button>
           <span id="est" class="small mut"></span></div>`
       : `<div id="manual"><div class="small mut">กำลังเตรียมข้อความ…</div></div>`}
     </div></div>

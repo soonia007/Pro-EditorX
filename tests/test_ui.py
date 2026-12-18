@@ -153,3 +153,17 @@ def test_one_job_at_a_time(ui):
     if r.status_code != 409:          # the first job was already finished
         assert wait(c, j["id"])["state"] == "done"
     wait(c, j["id"])
+
+
+def test_two_modes_switch(ui, monkeypatch):
+    c, root, _ = ui
+    (root / "inbox/ep01").mkdir()
+    assert c.get("/api/settings").json()["resolved_mode"] == "manual"        # Claude Pro by default
+    d = c.get("/api/episodes/ep01").json()
+    assert d["mode"] == "manual" and d["api_key"] is False
+    c.post("/api/settings", json={"select_mode": "api"})
+    assert c.get("/api/episodes/ep01").json()["mode"] == "api"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-real-key")
+    assert c.get("/api/episodes/ep01").json()["api_key"] is True
+    c.post("/api/settings", json={"select_mode": "manual"})
+    assert c.get("/api/status").json()["mode"] == "manual"
