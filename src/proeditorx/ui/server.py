@@ -379,6 +379,7 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             step = 2 if (prompt.name.startswith("2_") or B_ANSWER in m.files[-1].name) else 1
             return {"done": False, "step": step, "message": str(m), "prompt": prompt.read_text(encoding="utf-8"),
                     "is_fix": prompt.name.startswith("fix_"), "answer_file": m.files[-1].name,
+                    "error": getattr(m, "error_th", ""),
                     "answer": m.files[-1].read_text(encoding="utf-8") if m.files[-1].exists() else ""}
         return {"done": True}
 

@@ -579,7 +579,9 @@ async function loadManual(state) {
   const what = state.step === 1 ? "ให้คะแนนทุกช่วง" : "เรียงฉากเป็นตอน";
   box.innerHTML = `
     <div class="substeps"><span class="${state.step === 1 ? "on" : "done"}">ขั้น 1/2 · ให้คะแนนทุกช่วง</span><span class="${state.step === 2 ? "on" : ""}">ขั้น 2/2 · เรียงฉากเป็นตอน</span></div>
-    ${state.is_fix ? `<div class="callout warn">${ic("alert", "sm")}<div>คำตอบก่อนหน้ายังไม่ถูกต้อง: copy ข้อความแก้นี้ไปส่งใน<b>แชทเดิม</b> แล้ววางคำตอบใหม่</div></div>` : ""}
+    ${state.error && !state.is_fix ? `<div class="callout bad">${ic("alert", "sm")}<div><b>ยังรับคำตอบนี้ไม่ได้</b><br>${esc(state.error)}</div></div>` : ""}
+    ${state.is_fix ? `<div class="callout warn">${ic("alert", "sm")}<div><b>คำตอบยังไม่ถูกต้อง</b>${state.error ? ": " + esc(state.error) : ""}<br>
+      กด Copy ด้านล่าง (เป็นข้อความขอให้ Claude แก้) แล้วส่งใน<b>แชทเดิม</b> จากนั้นวางคำตอบใหม่</div></div>` : ""}
     <div class="guide">
       <div class="g"><b><span class="k">1</span>Copy</b><button class="btn pri" style="width:100%;justify-content:center;margin-top:6px" onclick="copyPrompt()">${ic("copy", "sm")} Copy ข้อความ</button></div>
       <div class="g"><b><span class="k">2</span>ถาม Claude</b><a href="https://claude.ai/new" target="_blank"><button class="btn" style="width:100%;justify-content:center;margin-top:6px">${ic("ext", "sm")} เปิด claude.ai</button></a></div>
@@ -603,7 +605,7 @@ async function submitAnswer(file) {
   try { const s = await post(`/api/episodes/${encodeURIComponent(cur)}/manual`, {answer_file: file, text: $("#mAnswer").value});
         if (s.done) { toast("เลือกฉากเสร็จ กำลัง export…"); await loadEp(cur); loadEps(); startJob("export", true); return; }
         await loadManual(s);
-        if (s.is_fix) toast("คำตอบยังไม่ถูกต้อง ดูวิธีแก้ด้านบน", "warn"); else toast("ผ่าน ไปขั้นต่อไป"); }
+        if (s.error) toast(s.error, "warn"); else toast("ผ่าน ไปขั้นต่อไป"); }
   catch (e) { m.textContent = e.message; m.className = "small"; m.style.color = "var(--bad)"; }
 }
 async function resetManual() {

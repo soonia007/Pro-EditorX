@@ -23,9 +23,26 @@ B_PROMPT, B_ANSWER = "2_pass_b_prompt.txt", "2_pass_b_answer.txt"
 class ManualStep(Exception):
     """Not an error: the user has to paste something into claude.ai, then run again."""
 
-    def __init__(self, msg: str, files: list[Path]):
+    def __init__(self, msg: str, files: list[Path], error_th: str = ""):
         super().__init__(msg)
         self.files = files
+        self.error_th = error_th      # why the last answer was refused, in Thai (for the UI)
+
+
+class WrongStep(ValueError):
+    """The pasted answer belongs to the other step (user mix-up, not Claude's mistake)."""
+
+
+def _th_reason(err: str) -> str:
+    if err.startswith("not valid JSON") or err.startswith("no JSON object"):
+        return "คำตอบไม่ใช่ JSON ที่สมบูรณ์ (อาจ copy มาไม่ครบ หรือ Claude ตอบไม่จบ)"
+    if "missing" in err and "exactly once" in err:
+        return "Claude ให้คะแนนไม่ครบทุกช่วง หรือมีช่วงซ้ำ: " + err.split(";", 1)[-1].strip()
+    if "unknown id" in err:
+        return "Claude อ้างถึงช่วงที่ไม่มีอยู่จริง"
+    if "keep must be" in err:
+        return "คะแนน keep ต้องอยู่ระหว่าง 0-10"
+    return "รูปแบบคำตอบไม่ถูกต้อง: " + err
 
 
 def chat_prompt(system: str, user: str, schema: dict, extra: str = "") -> str:
@@ -47,6 +64,12 @@ def parse_answer(text: str):
 def _check(path: Path, schema: dict, check) -> dict:
     try:
         data = parse_answer(path.read_text(encoding="utf-8"))
+        want_items = "items" in schema["properties"]
+        if isinstance(data, dict) and want_items and "segments" in data and "items" not in data:
+            raise WrongStep("นี่คือคำตอบของขั้น 2 (เรียงฉาก) แต่ตอนนี้อยู่ขั้น 1: copy ข้อความขั้น 1 ไปถาม Claude ก่อน")
+        if isinstance(data, dict) and not want_items and "items" in data and "segments" not in data:
+            raise WrongStep("นี่คือคำตอบของขั้น 1 (ให้คะแนน) ซึ่งทำเสร็จไปแล้ว ตอนนี้อยู่ขั้น 2: "
+                            "กด Copy ข้อความขั้น 2 ไปถาม Claude แล้ววางคำตอบใหม่")
         jsonschema.validate(data, schema)
         check(data)
         return data
@@ -69,11 +92,18 @@ def _need_answer(prompt: Path, answer: Path, step: str) -> None:
                      f"in {answer.name} and run the same command again.", [prompt, answer])
 
 
+def _wrong_step(prompt: Path, answer: Path, step: str, err: str) -> None:
+    answer.write_text("", encoding="utf-8")      # not Claude's mistake: no fix message, ask again
+    prompt.touch()
+    raise ManualStep(f"{step}: {err}", [prompt, answer], error_th=err)
+
+
 def _bad_answer(md: Path, answer: Path, step: str, err: str) -> None:
     fix = md / f"fix_{answer.stem}.txt"
     fix.write_text(f"Your JSON was invalid: {err}\nReturn the complete corrected JSON only.\n", encoding="utf-8")
     raise ManualStep(f"{step}: the saved answer is invalid: {err}\nPaste {fix.name} into the SAME chat, "
-                     f"replace the content of {answer.name} with the new reply, and run again.", [fix, answer])
+                     f"replace the content of {answer.name} with the new reply, and run again.", [fix, answer],
+                     error_th=_th_reason(err))
 
 
 def select_manual(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[dict], cands_list: list[dict],
@@ -104,6 +134,9 @@ def select_manual(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[
                 _need_answer(pa, aa, "Step 1 of 2 (rate clips)")
             try:
                 data = _check(aa, sel.SCHEMA_A, sel.check_a(set(cands)))
+            except WrongStep as e:
+                st["note"] = "answer for the other step"
+                _wrong_step(pa, aa, "Step 1 of 2", str(e))
             except ValueError as e:
                 st["note"] = "invalid answer"
                 _bad_answer(md, aa, "Step 1 of 2", str(e))
@@ -122,6 +155,9 @@ def select_manual(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[
             _need_answer(pb, ab, "Step 2 of 2 (build the episode)")
         try:
             raw = _check(ab, sel.SCHEMA_B, sel.check_b(cands))
+        except WrongStep as e:
+            st["note"] = "answer for the other step"
+            _wrong_step(pb, ab, "Step 2 of 2", str(e))
         except ValueError as e:
             st["note"] = "invalid answer"
             _bad_answer(md, ab, "Step 2 of 2", str(e))

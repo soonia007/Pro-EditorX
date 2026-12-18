@@ -306,3 +306,25 @@ def test_parse_answer():
     assert parse_answer('\ufeffsure! {"a": {"b": 2}} hope this helps') == {"a": {"b": 2}}
     with pytest.raises(ValueError):
         parse_answer("no json here")
+
+
+def test_manual_wrong_step_answer(proj):
+    """A step-1 answer pasted at step 2: plain Thai reason, no fix message for Claude."""
+    cfg = load_config(proj / "config.yaml")
+    md = proj / "work/ep01/manual"
+    with pytest.raises(ManualStep):
+        sel.select("ep01", cfg, manual=True)
+    reply_a = _fake_chat_reply_a((md / "1_pass_a_prompt.txt").read_text(encoding="utf-8"))
+    (md / "1_pass_a_answer.txt").write_text(reply_a, encoding="utf-8")
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True)
+    (md / "2_pass_b_answer.txt").write_text(reply_a, encoding="utf-8")       # same answer again, wrong step
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    assert "ขั้น 1" in m.value.error_th and m.value.files[0].name == "2_pass_b_prompt.txt"
+    assert not (md / "fix_2_pass_b_answer.txt").exists()
+    # a real mistake still gets a Thai reason and a fix message
+    (md / "2_pass_b_answer.txt").write_text('{"title_th": "x", "summary_th": "y", "segments": [', encoding="utf-8")
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    assert "JSON" in m.value.error_th and m.value.files[0].name == "fix_2_pass_b_answer.txt"
