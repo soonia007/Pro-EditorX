@@ -19,7 +19,8 @@ from .timing import StepTimer
 
 log = logging.getLogger("proeditorx")
 
-FCPXML_VERSION = "1.10"
+FCPXML_VERSION = "1.10"        # default; the other version is written too (DaVinci import check, see docs)
+FCPXML_VERSIONS = ("1.10", "1.9")   # both validated against Apple's DTDs: our elements are identical in both
 
 
 def _load(p: Path):
@@ -73,14 +74,15 @@ def timeline(edit: dict, fps: Fraction) -> list[dict]:
     return out
 
 
-def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path], fps: Fraction) -> str:
+def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path], fps: Fraction,
+                 version: str = FCPXML_VERSION) -> str:
     clips = timeline(edit, fps)
     total = sum(c["dur_f"] for c in clips)
     fd = rt(1, fps)
     w, h = files[0].get("w") or 1920, files[0].get("h") or 1080
     a0 = (files[0].get("audio") or [{}])[0]
     rate = a0.get("rate") or 48000
-    L = ['<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE fcpxml>", f'<fcpxml version="{FCPXML_VERSION}">',
+    L = ['<?xml version="1.0" encoding="UTF-8"?>', "<!DOCTYPE fcpxml>", f'<fcpxml version="{version}">',
          "  <resources>",
          f'    <format id="r0" frameDuration="{fd}" '
          f'width="{w}" height="{h}" colorSpace="1-1-1 (Rec. 709)"/>']
@@ -93,7 +95,7 @@ def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path]
         L.append(f'      <media-rep kind="original-media" src={quoteattr(path.resolve().as_uri())}/>')
         L.append("    </asset>")
     L += ["  </resources>", "  <library>", f"    <event name={quoteattr(ep)}>",
-          f"      <project name={quoteattr(edit.get('title_th') or ep)}>",
+          f"      <project name={quoteattr(ep + '_cut')}>",
           f'        <sequence format="r0" duration="{rt(total, fps)}" tcStart="0s" tcFormat="NDF" '
           f'audioLayout="stereo" audioRate="{"48k" if rate == 48000 else "44.1k"}">',
           "          <spine>"]
@@ -101,11 +103,34 @@ def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path]
         name = f'{c["i"]:02d} {c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
         L.append(f'            <asset-clip ref="a{c["f"]}" name={quoteattr(name)} offset="{rt(c["tl_in"], fps)}" '
                  f'start="{rt(c["src_in"], fps)}" duration="{rt(c["dur_f"], fps)}" tcFormat="NDF">')
-        # markers come from <ep>_markers.edl (DaVinci keeps their colours; FCPXML markers have none)
+        # marker at the scene start: name = beat + title, note = note_th. FCPXML markers have no colour
+        # attribute, so DaVinci shows them in one colour: the coloured ones are in <ep>_markers.edl
+        mname = f'{c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
+        L.append(f'              <marker start="{rt(c["src_in"], fps)}" duration="{fd}" value={quoteattr(mname)} '
+                 f'note={quoteattr(c.get("reason", ""))}/>')
         L.append("            </asset-clip>")
     L += ["          </spine>", "        </sequence>", "      </project>", "    </event>", "  </library>",
           "</fcpxml>", ""]
     return "\n".join(L)
+
+
+def split_line(text: str, max_chars: int = 42) -> list[str]:
+    """Cut a subtitle into pieces of <= max_chars: at a space if possible, else between Thai
+    characters where no vowel/tone mark would start a piece and no leading vowel ends one."""
+    from .textclean import THAI_LEADING, THAI_NO_START
+    out, rest = [], text.strip()
+    while len(rest) > max_chars:
+        cut = rest.rfind(" ", 1, max_chars + 1)
+        if cut <= max_chars // 3:
+            cut = next((k for k in range(max_chars, 0, -1)
+                        if rest[k] not in THAI_NO_START and rest[k - 1] not in THAI_LEADING
+                        and not (rest[k - 1].isascii() and rest[k - 1].isalnum() and rest[k].isascii() and rest[k].isalnum())),
+                       max_chars)
+        out.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    if rest:
+        out.append(rest)
+    return [x for x in out if x]
 
 
 def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, max_sec: float = 5.0,
@@ -141,8 +166,14 @@ def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, 
             letters = txt.replace(" ", "").replace("ๆ", "")
             if e - s < 0.2 or (len(letters) <= 1 and not letters.isdigit()):   # lone letters like "โ"
                 continue
-            n += 1
-            lines += [str(n), f"{srt_time(tl0 + s - lo)} --> {srt_time(tl0 + e - lo)}", txt, ""]
+            parts = split_line(txt, max_chars)          # every line <= 42 characters
+            span, done = e - s, 0
+            for part in parts:                           # time shared by length
+                ps = s + span * done / len(txt.replace(" ", "") or "x")
+                done += len(part.replace(" ", ""))
+                pe = s + span * min(1.0, done / len(txt.replace(" ", "") or "x"))
+                n += 1
+                lines += [str(n), f"{srt_time(tl0 + ps - lo)} --> {srt_time(tl0 + pe - lo)}", part, ""]
     return "\n".join(lines), n
 
 
@@ -222,8 +253,13 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         if len(rates) > 1:
             log.warning("files have different frame rates %s: timeline uses %s", rates, fps)
 
+    version = str(cfg.get("export", {}).get("fcpxml_version", FCPXML_VERSION))
+    other = next(v for v in FCPXML_VERSIONS if v != version)
     with timer.step("fcpxml") as st:
-        fx.write_text(build_fcpxml(ep, edit, files, media_paths, fps), encoding="utf-8")
+        fx.write_text(build_fcpxml(ep, edit, files, media_paths, fps, version), encoding="utf-8")
+        alt = out_dir / f"{ep}_fcpxml{other}.fcpxml"     # same timeline, other version (if DaVinci refuses)
+        alt.write_text(build_fcpxml(ep, edit, files, media_paths, fps, other), encoding="utf-8")
+        info["fcpxml_alt"] = alt
         clips = timeline(edit, fps)
         total = sum(c["dur_f"] for c in clips) / fps
         st["note"] = f"{len(clips)} clips, {float(total) / 60:.1f} min"
@@ -242,6 +278,14 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         edl.write_text(text, encoding="utf-8")
         yt.write_text(build_youtube_txt(edit), encoding="utf-8-sig")
         st["note"] = f"{n} coloured markers, YouTube title + chapters"
+
+    with timer.step("validate") as st:
+        from .validate import validate_fcpxml
+        rep = validate_fcpxml(fx, edit=edit, probe=probe, srt=srt)
+        info["validate"] = rep
+        st["note"] = "OK" if rep["ok"] else f"{len(rep['errors'])} problem(s): {rep['errors'][0]}"
+        for e in rep["errors"]:
+            log.warning("validate: %s", e)
     return timer, info
 
 

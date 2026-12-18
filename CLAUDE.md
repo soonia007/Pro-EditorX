@@ -51,6 +51,7 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - `proeditorx analyze <ep> [--force] [--no-transcript]`
 - `proeditorx select <ep> [--target 35] [--dry-run] [--force] [--manual|--api]`; `proeditorx run <ep>`
   (default from select_mode = manual: copy-paste through a Claude Pro chat; the user has no API key)
-- `proeditorx export <ep>` -> output/<ep>.fcpxml + .srt; `run` = analyze + select + export
+- `proeditorx export <ep>` -> output/ (.fcpxml 1.10 + _fcpxml1.9, .srt, _markers.edl, _youtube.txt);
+  `proeditorx validate <ep>`; `run` = analyze + select + export. DaVinci steps: docs/davinci_import.md
 - `proeditorx ui` (or ProEditorX.bat / .command): web UI on http://127.0.0.1:8765
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

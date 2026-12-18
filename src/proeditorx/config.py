@@ -55,6 +55,7 @@ DEFAULTS: dict[str, Any] = {
         "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
         "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
     },
+    "export": {"fcpxml_version": "1.10"},   # 1.10 or 1.9; the other is written as <ep>_fcpxml<v>.fcpxml
     "select": {
         "pass_a_chunks": 10,
         "manual_batch": 50,

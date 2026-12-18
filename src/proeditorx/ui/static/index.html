@@ -508,7 +508,8 @@ function render() {
         <div class="g"><b><span class="k">2</span>ซับ</b>File › Import › Subtitle… เลือก <b>.srt</b> แล้วลากวางต้นไทม์ไลน์</div>
         <div class="g"><b><span class="k">3</span>Marker สี</b>คลิกขวาไทม์ไลน์ใน Media Pool › Timelines › Import › Timeline Markers from EDL… เลือก <b>_markers.edl</b></div>
         <div class="g"><b><span class="k">4</span>YouTube</b>ชื่อตอน, ไอเดียภาพปก, chapters อยู่ใน <b>_youtube.txt</b></div></div>
-      <div class="small dim">วิดีโอต้องอยู่ที่เดิมใน inbox (ไทม์ไลน์ลิงก์ไปที่ไฟล์โดยตรง ไม่มีการ render ใหม่)</div>`
+      <div class="small dim">วิดีโอต้องอยู่ที่เดิมใน inbox (ไทม์ไลน์ลิงก์ไปที่ไฟล์โดยตรง ไม่มีการ render ใหม่) ·
+        ถ้า DaVinci เปิด .fcpxml ไม่ได้ ใช้ไฟล์ _fcpxml1.9 แทน · ขั้นตอนละเอียด: docs/davinci_import.md</div>`
       : `<div class="small mut">ยังไม่ได้ export</div>`}</div></div>`;
   wireDrop();
   if (clipsOpen && e.analyzed) loadClips();

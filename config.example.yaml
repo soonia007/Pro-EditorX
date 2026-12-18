@@ -72,6 +72,9 @@ pricing:                  # USD per million tokens (cache writes = 1.25x input)
   claude-haiku-5-5: {input: 0.10, output: 0.50, cache_read: 0.01}
   claude-opus-5-5: {input: 4.0, output: 20.0, cache_read: 0.20}
 
+export:
+  fcpxml_version: "1.10"  # main <ep>.fcpxml; the other version (1.9) is also written as <ep>_fcpxml1.9.fcpxml
+
 select:
   pass_a_chunks: 10       # Pass A: candidates split into ~N calls
   manual_batch: 50        # Claude Pro mode: at most N clips per copy-paste round

@@ -72,12 +72,13 @@ def test_fcpxml(proj):
         for k in ("offset", "start", "duration"):
             assert (T(c.get(k)) * 10).denominator == 1
         at += T(c.get("duration"))
-        assert c.find("marker") is None          # markers are in the coloured EDL instead
+        m = c.find("marker")                     # name = beat + title, note = note_th (colours: EDL)
+        assert m is not None and m.get("start") == c.get("start") and m.get("note")
     seq = tree.find(".//sequence")
     assert T(seq.get("duration")) == at
     assert T(clips[0].get("start")) == Fraction(5)        # 5.03 s snapped to frame 50
     assert T(clips[1].get("duration")) == Fraction(75, 10)  # 9.46 -> frame 95; 95-20 = 75 frames
-    assert tree.find(".//project").get("name") == "ทดสอบ & <ตอน>"   # escaped and read back
+    assert tree.find(".//project").get("name") == "ep02_cut"
     assert info["clips"] == 3
 
 
@@ -192,3 +193,56 @@ def test_markers_edl_and_youtube(proj):
     assert "|D:1" in notes[0] and "|M:01 hook" in notes[0]
     yt = info["youtube"].read_text(encoding="utf-8-sig")
     assert "หน้าตกใจ" in yt and "00:00 Cold open" in yt and "00:10 ชนะ" in yt   # scene 3 at 3 + 7.5 = 10.5 s
+
+
+def test_both_versions_and_validate(proj):
+    root, cfg = proj
+    _, info = ex.export("ep02", cfg, force=True)
+    main = ET.parse(info["fcpxml"]).getroot()
+    alt = ET.parse(info["fcpxml_alt"]).getroot()
+    assert main.get("version") == "1.10" and alt.get("version") == "1.9"
+    assert info["fcpxml_alt"].name == "ep02_fcpxml1.9.fcpxml"
+    assert info["validate"]["ok"], info["validate"]
+    from proeditorx.validate import validate
+    rep = validate("ep02", cfg)
+    assert rep["ok"] and rep["clips"] == 3 and any("no gaps" in n for n in rep["notes"])
+    r = subprocess.run(["proeditorx", "--config", str(root / "config.yaml"), "validate", "ep02"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and "validate: OK" in r.stdout
+
+
+def test_validate_catches_problems(proj):
+    root, cfg = proj
+    ex.export("ep02", cfg, force=True)
+    from proeditorx.validate import validate
+    fx = root / "output/ep02.fcpxml"
+    good = fx.read_text(encoding="utf-8")
+    # a gap: move clip 2 one second later
+    fx.write_text(good.replace('offset="3s"', 'offset="4s"', 1), encoding="utf-8")
+    assert any("gap" in e for e in validate("ep02", cfg)["errors"])
+    # a clip running past the end of its 20 s source file
+    fx.write_text(good.replace('start="1s" duration="9s"', 'start="15s" duration="9s"', 1), encoding="utf-8")
+    assert any("past the end" in e for e in validate("ep02", cfg)["errors"])
+    # sequence length that does not match the clips
+    fx.write_text(re.sub(r'(<sequence[^>]*duration=")[^"]+"', r'\g<1>99s"', good, count=1), encoding="utf-8")
+    assert any("sequence duration" in e for e in validate("ep02", cfg)["errors"])
+    r = subprocess.run(["proeditorx", "--config", str(root / "config.yaml"), "validate", "ep02"],
+                       capture_output=True, text=True)
+    assert r.returncode == 1 and "problem" in r.stdout
+
+
+def test_frame_rates():
+    for fps_s, fd in (("60/1", "1/60s"), ("60000/1001", "1001/60000s"), ("30/1", "1/30s"),
+                      ("30000/1001", "1001/30000s"), ("2997/100", "1001/30000s")):
+        assert ex.rt(1, ex.parse_fps(fps_s)) == fd, fps_s
+
+
+def test_split_line_42():
+    long = "ด้านมุมซ้ายล่างป่ะเห็นแต่อันนั้นมันยังแดงอยู่มันเลยทำให้เราเดินช้าอยู่มากๆเลยนะเพื่อน"
+    parts = ex.split_line(long, 42)
+    assert len(parts) >= 2 and all(len(x) <= 42 for x in parts) and "".join(parts) == long
+    from proeditorx.textclean import THAI_LEADING, THAI_NO_START
+    for a, b in zip(parts, parts[1:]):
+        assert b[0] not in THAI_NO_START and a[-1] not in THAI_LEADING
+    latin = ex.split_line("hello world " * 6, 42)
+    assert all(len(x) <= 42 and set(x.split()) <= {"hello", "world"} for x in latin)   # no word broken

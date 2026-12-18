@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--api", action="store_true", help="use the Claude API even if select_mode is manual")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
+    va = sub.add_parser("validate", help="re-check output/<ep>.fcpxml (+ .srt) before DaVinci")
+    va.add_argument("ep", help="episode folder name")
     ui = sub.add_parser("ui", help="open the web UI (everything from the browser)")
     ui.add_argument("--port", type=int, help="default from config ui.port (8765)")
     ui.add_argument("--no-browser", action="store_true", help="do not open the browser")
@@ -61,6 +63,15 @@ def main(argv: list[str] | None = None) -> int:
         return _export_cmd(args)
     if args.command == "export":
         return _export_cmd(args)
+    if args.command == "validate":
+        from .config import load_config
+        from .validate import validate
+        try:
+            rep = validate(args.ep, load_config(args.config))
+        except (FileNotFoundError, ValueError) as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
+        return _print_validation(rep)
     if args.command == "ui":
         from .ui.server import serve
         serve(args.config, port=args.port, open_browser_=not args.no_browser)
@@ -126,11 +137,26 @@ def _export_cmd(args) -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     print("\n" + timer.table())
-    print("\n" + "\n".join(f"-> {info[k]}" for k in ("fcpxml", "srt", "markers", "youtube")))
-    print("DaVinci Resolve: File > Import > Timeline... > pick the .fcpxml (keep 'Automatically import "
-          "source clips into media pool' on). Subtitles: File > Import > Subtitle... > pick the .srt, "
-          "then drag it onto the timeline at 00:00.")
+    print("\n" + "\n".join(f"-> {info[k]}" for k in ("fcpxml", "fcpxml_alt", "srt", "markers", "youtube")
+                           if k in info))
+    if "validate" in info:
+        print()
+        if _print_validation(info["validate"]):
+            return 1
+    print("DaVinci Resolve (free): File > Import > Timeline > the .fcpxml; markers with colours: right-click the "
+          "timeline in the Media Pool > Timelines > Import > Timeline Markers from EDL. Step by step: "
+          "docs/davinci_import.md")
     return 0
+
+
+
+def _print_validation(rep: dict) -> int:
+    for n in rep["notes"]:
+        print(f"  {n}")
+    for e in rep["errors"]:
+        print(f"  ! {e}")
+    print("validate: OK" if rep["ok"] else f"validate: {len(rep['errors'])} problem(s)")
+    return 0 if rep["ok"] else 1
 
 
 if __name__ == "__main__":

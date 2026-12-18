@@ -282,8 +282,9 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             cost = json.loads(cost_p.read_text(encoding="utf-8"))
             info["cost_thb"] = cost.get("total_thb")
         out = c["paths"]["output"]
+        alt = [p for p in sorted(out.glob(f"{ep}_fcpxml*.fcpxml"))]
         info["outputs"] = [str(p) for p in (out / f"{ep}.fcpxml", out / f"{ep}.srt", out / f"{ep}_markers.edl",
-                                             out / f"{ep}_youtube.txt") if p.exists()]
+                                             out / f"{ep}_youtube.txt", *alt[:1]) if p.exists()]
         if "edit" in info and info["edit"].get("chapters"):
             from ..select import chapter_times
             info["edit"]["chapters_t"] = chapter_times(info["edit"])

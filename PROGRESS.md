@@ -69,28 +69,30 @@
       post-check 33 segments (touching clips merged), 34.8 min, 2 cuts not near a pause (needs ANTHROPIC_API_KEY): check cost vs estimate and the story
 - [ ] Tune prompts after reviewing the first edit.json
 
-## Phase 3 — Export — `proeditorx export <ep> [--force]`; `proeditorx run <ep>` = analyze + select + export
-- [x] edit.json -> output/<ep>.fcpxml (FCPXML 1.10): one asset per recording (media-rep file URI
-      to inbox/<ep>/, nothing rendered/re-encoded), asset-clips in playback order on one spine,
-      all times whole frames of the first file's fps (NTSC rates snapped), a marker per clip
-      (role, Thai title, beat | reason)
-- [x] output/<ep>.srt from word timestamps: Thai phrases, lines break at 0.6 s pauses / 42 chars /
-      5 s, never across a cut, moved onto timeline time; UTF-8 with BOM
-- [x] Old probe.json (no width/height) re-probed automatically; resumable; tests/test_export.py
-- [x] First real export (ep 01, 2 files mkv+mp4, 31 clips, 38.2 min). SRT fixes from it: no line
-      breaks inside a Thai word (only at a space or a pause > 1.2 s; a leading vowel เแโใไ always
-      joins the next piece), lines capped at 6 s (2.5 s for very short text), lone letters dropped;
-      fixed IndexError when a scene starts mid-word
-- [x] Pass B uses the user's story prompt (prompts/select_story.md, verbatim) and its output:
-      episode_title_th, thumbnail_idea_th, chapters, segments{id, beat, marker_color, note_th,
-      hook_cold_open}. Code: cold open <= 30 s, marker colour from the beat (hook red, goal blue,
-      tension yellow, peak purple, funny green, ending cyan), overlapping scenes trimmed (not merged,
-      each keeps its marker), Thai structure warnings (goal in 2 min, peak at 70-85%, no two calm
-      scenes in a row, something every 3 min)
-- [x] Export adds <ep>_markers.edl (coloured timeline markers) and <ep>_youtube.txt (title,
-      thumbnail idea, chapters re-timed to the real cut, >= 10 s apart, first at 00:00)
-- [ ] Verify in DaVinci Resolve free on ep 01: timeline import + media links, cut points, audio
-      tracks (1-track mixed + OBS 3-track), subtitle sync, Timeline Markers from EDL colours
+## Phase 3 — Export — `proeditorx export <ep> [--force]`, `proeditorx validate <ep>`; `run` = analyze + select + export
+- [x] output/<ep>.fcpxml: project "<ep>_cut", format = source fps as a rational (60, 59.94 = 60000/1001,
+      30, 29.97 = 30000/1001; odd ffprobe values snapped), every time on a frame, 1-3 source files as
+      assets with absolute file URLs (media-rep), all audio tracks kept (audioSources = streams);
+      nothing rendered/re-encoded
+- [x] FCPXML 1.10 (default, `export.fcpxml_version`) + the same timeline as 1.9 in <ep>_fcpxml1.9.fcpxml.
+      Both validated against Apple's FCPXML 1.9/1.10 DTDs (from the CommandPost project) with
+      29.97 + 59.94 fps sources and a 3-track OBS file. Which one DaVinci imports cleanly: not yet
+      confirmed on a real DaVinci (docs/davinci_import.md has a place to note it)
+- [x] Markers at each scene start: FCPXML marker name = beat + title_th, note = note_th (FCPXML has
+      no colour attribute) + <ep>_markers.edl with Resolve colours from marker_color: use the EDL
+- [x] <ep>.srt: word timestamps re-timed to the cut, text outside kept scenes dropped, every line
+      <= 42 characters (split at a space or a safe Thai position, time shared by length), no line
+      across a cut, Thai words kept whole, 6 s cap, UTF-8 BOM
+- [x] <ep>_youtube.txt: title, thumbnail idea, chapters re-timed to the real cut (00:00 first, >= 10 s)
+- [x] `validate`: re-parses the fcpxml independently: total = clips = sequence duration, no gaps or
+      overlaps, no clip past its source, frames, markers inside clips, audio tracks vs probe,
+      scenes vs edit.json, files exist, SRT times/42 chars; export runs it too; exit 1 on problems
+- [x] docs/davinci_import.md: import timeline, relink media, subtitles (+ Thai font), markers, fixes
+- [x] Earlier: first real export (ep 01, mkv + mp4, 31 clips, 38.2 min); IndexError on a mid-word
+      scene start fixed; Pass B story prompt output (colours, chapters, structure warnings)
+- [ ] Verify in DaVinci Resolve free on ep 01: which FCPXML version imports cleanly, media links,
+      cut points, audio tracks (1-track mixed + OBS 3-track), subtitle sync, EDL marker colours,
+      timeline start 00:00:00:00
 
 ## Phase 4 — UI — `proeditorx ui` (or double-click ProEditorX.bat / ProEditorX.command)
 - [x] FastAPI + one plain HTML/JS page (src/proeditorx/ui/), Thai labels, localhost only
