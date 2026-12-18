@@ -383,7 +383,14 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         except ManualStep as m:
             prompt = m.files[0]
             step = 2 if (prompt.name.startswith("2_") or B_ANSWER in m.files[-1].name) else 1
+            a_info = {}
+            a_p = c["paths"]["work"] / ep / "select_a.json"
+            if step == 2 and a_p.exists():
+                items = json.loads(a_p.read_text(encoding="utf-8"))["items"]
+                a_info = {"a_total": len(items),
+                          "a_keep": sum(1 for x in items if x["keep"] >= int(c["select"]["min_keep"]))}
             return {"done": False, "step": step, "message": str(m), "prompt": prompt.read_text(encoding="utf-8"),
+                    **a_info,
                     "is_fix": prompt.name.startswith("fix_"), "answer_file": m.files[-1].name,
                     "error": getattr(m, "error_th", ""),
                     "answer": m.files[-1].read_text(encoding="utf-8") if m.files[-1].exists() else ""}
