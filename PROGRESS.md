@@ -19,7 +19,8 @@
 - [x] Timing table per step; every step cached (mtime-aware) unless --force
 - [x] Tests: synthetic 2-min, 2-file, 3-track sample (tests/test_analyze.py)
 - [x] Benchmark here (4-core CPU, no GPU): 1 h file -> audio 31 s, signals 0.2 s
-- [ ] VERIFY on real GPU: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
+- [x] Windows CUDA libs: `.[cuda]` extra + auto DLL path (cudalibs.py); doctor checks them
+- [ ] VERIFY on real GPU (RTX 3070 Laptop 8 GB): 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
 - [ ] Tune thresholds/keywords on a real episode (peaks fire often on synthetic audio)
 - [ ] mlx-whisper has no VAD: check hallucinations on long silences (Mac)
 

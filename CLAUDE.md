@@ -44,6 +44,6 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - Show cost estimate in THB (thb_per_usd) for API steps.
 
 ## Commands
-- `pip install -e .[dev]` then `proeditorx doctor`
+- `pip install -e ".[dev,cuda]"` (Win/NVIDIA) or `".[dev,mac]"` (Mac), then `proeditorx doctor`
 - `proeditorx analyze <ep> [--force] [--no-transcript]`
 - `pytest` (needs ffmpeg; builds a synthetic sample)

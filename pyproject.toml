@@ -18,6 +18,10 @@ dependencies = [
 
 [project.optional-dependencies]
 mac = ["mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+cuda = [
+  "nvidia-cublas-cu12; sys_platform == 'win32' or sys_platform == 'linux'",
+  "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32' or sys_platform == 'linux'",
+]
 dev = ["pytest>=8"]
 
 [project.scripts]

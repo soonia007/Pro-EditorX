@@ -40,10 +40,15 @@ def check_gpu() -> Check:
     try:
         import ctranslate2  # bundled with faster-whisper
         n = ctranslate2.get_cuda_device_count()
-        if n > 0:
-            return (True, f"CUDA devices: {n}", "")
     except Exception:
-        pass
+        n = 0
+    if n > 0:
+        from .cudalibs import missing_cuda_libs
+        missing = missing_cuda_libs()
+        if missing:
+            return (False, f"CUDA devices: {n}, but missing {', '.join(missing)}",
+                    'pip install -e ".[cuda]"  (installs cuBLAS 12 + cuDNN 9 into the venv)')
+        return (True, f"CUDA devices: {n}, cuBLAS + cuDNN OK", "")
     return (False, "no CUDA GPU / not Apple Silicon (CPU fallback, slow)",
             "Install NVIDIA driver + CUDA 12 / cuDNN 9 (see faster-whisper README), or run on a Mac M-series")
 

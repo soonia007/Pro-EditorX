@@ -8,8 +8,8 @@ File > Import > Timeline.
 Requires Python 3.11+ and ffmpeg/ffprobe on PATH.
 
 ```
-pip install -e .[dev]          # Windows + NVIDIA: CUDA via faster-whisper
-pip install -e .[dev,mac]      # macOS Apple Silicon: adds mlx-whisper
+pip install -e ".[dev,cuda]"   # Windows + NVIDIA: adds cuBLAS 12 + cuDNN 9
+pip install -e ".[dev,mac]"    # macOS Apple Silicon: adds mlx-whisper
 cp config.example.yaml config.yaml
 ```
 Set `ANTHROPIC_API_KEY` in your environment.

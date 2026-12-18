@@ -58,6 +58,9 @@ class Transcriber:
     def _load(self) -> None:
         if self.device == "mlx" or self._model is not None:
             return
+        if self.device == "cuda":
+            from .cudalibs import add_nvidia_lib_dirs
+            add_nvidia_lib_dirs()
         from faster_whisper import WhisperModel
         log.info("loading whisper %s on %s (%s)", self.model_name, self.device, self.compute_type)
         self._model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type)

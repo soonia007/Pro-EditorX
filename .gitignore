@@ -1,6 +1,9 @@
-inbox/
-work/
-output/
+inbox/*
+work/*
+output/*
+!inbox/.gitkeep
+!work/.gitkeep
+!output/.gitkeep
 config.yaml
 .env
 *.mp4
