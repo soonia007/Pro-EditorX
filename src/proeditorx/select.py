@@ -13,7 +13,7 @@ from .timing import StepTimer
 
 log = logging.getLogger("proeditorx")
 
-BEATS = ["hook", "setup", "funny", "tension", "fail", "win", "reveal", "chill", "filler"]
+BEATS = ["hook", "goal", "tension", "peak", "funny", "ending", "filler"]   # as in prompts/select_chunk.md
 ROLES = ["hook_cold_open", "intro", "build", "peak", "resolution", "outro"]
 
 # Schemas sent to the API (structural only; ranges and ids are checked in code).

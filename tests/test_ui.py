@@ -182,7 +182,7 @@ def test_candidates_list_and_partial_progress(ui):
     assert m["progress"]["rated"] == 0 and m["progress"]["total"] == d["total"] and m["candidates"] == d["total"]
     first = d["items"][0]["id"]
     m = c.post("/api/episodes/ep01/manual", json={"answer_file": "1_pass_a_answer.txt", "text": json.dumps(
-        {"items": [{"id": first, "keep": 9, "beat": "win", "title_th": "ชนะ"}]})}).json()
+        {"items": [{"id": first, "keep": 9, "beat": "peak", "title_th": "ชนะ"}]})}).json()
     assert m["step"] == 1 and m["progress"]["rated"] == 1 and not m["error"]
     d = c.get("/api/episodes/ep01/candidates").json()
     assert d["rated"] == 1 and d["items"][0]["keep"] == 9 and d["items"][0]["title_th"] == "ชนะ"

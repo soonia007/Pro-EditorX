@@ -385,3 +385,10 @@ def test_manual_new_analysis_resets_step1(proj):
         sel.select("ep01", cfg, manual=True)
     assert m.value.progress["total"] == 50 and m.value.progress["rated"] == 0
     assert _ids_in((md / "1_pass_a_prompt.txt").read_text(encoding="utf-8")) == list(range(50))
+
+
+def test_beats_match_the_prompt():
+    """The beat list in code is the one the user's Pass A prompt defines."""
+    text = (REPO / "prompts/select_chunk.md").read_text(encoding="utf-8")
+    line = next(x for x in text.splitlines() if x.startswith("beat ="))
+    assert [b.strip() for b in line.split("=", 1)[1].split("|")] == sel.BEATS
