@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pro-EditorX</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e7e9ee; --mut:#8b93a7;
+          --acc:#4f8cff; --ok:#2fbf71; --warn:#f2b84b; --bad:#ef5b5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI","Noto Sans Thai","Sarabun",system-ui,sans-serif;
+         background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 18px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0 12px 0 0; }
+  .chip { font-size:12px; padding:2px 9px; border-radius:99px; border:1px solid var(--line); color:var(--mut); }
+  .chip.ok { color:var(--ok); border-color:#1f5b3c; } .chip.bad { color:var(--bad); border-color:#6b2a2a; }
+  .grow { flex:1; }
+  main { display:grid; grid-template-columns:260px 1fr; min-height:calc(100vh - 52px); }
+  aside { border-right:1px solid var(--line); padding:14px; }
+  section.view { padding:18px 22px; max-width:1100px; }
+  .ep { padding:8px 10px; border-radius:8px; cursor:pointer; margin-bottom:4px; display:flex; gap:8px; align-items:center; }
+  .ep:hover { background:#1c2029; } .ep.sel { background:#1f2633; outline:1px solid #2f3a50; }
+  .dots { margin-left:auto; display:flex; gap:3px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#333a48; } .dot.on { background:var(--ok); }
+  .dot.run { background:var(--warn); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 8px; display:flex; align-items:center; gap:8px; }
+  .num { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:#273043; font-size:12px; }
+  .num.done { background:var(--ok); color:#06210f; }
+  button { background:#232a37; color:var(--text); border:1px solid #344055; border-radius:8px; padding:7px 14px;
+           font:inherit; cursor:pointer; }
+  button:hover { border-color:#4a5874; } button:disabled { opacity:.45; cursor:default; }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.big { padding:10px 20px; font-size:16px; }
+  input, select, textarea { background:#0f1218; color:var(--text); border:1px solid #2c3444; border-radius:8px;
+           padding:6px 9px; font:inherit; }
+  textarea { width:100%; min-height:140px; font-family:ui-monospace,Consolas,monospace; font-size:12.5px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .mut { color:var(--mut); } .small { font-size:12.5px; } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .ok { color:var(--ok); }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mut); font-weight:500; }
+  tr.off td { opacity:.4; text-decoration:line-through; }
+  .role { font-size:11.5px; padding:1px 7px; border-radius:6px; background:#263044; white-space:nowrap; }
+  .role.hook_cold_open { background:#5a2d6e; } .role.peak { background:#6e3a1d; } .role.intro { background:#1d4e6e; }
+  pre.log { background:#0b0d11; border:1px solid var(--line); border-radius:8px; padding:10px; max-height:260px;
+            overflow:auto; font-size:12px; margin:8px 0 0; white-space:pre-wrap; }
+  .bar { height:8px; background:#222836; border-radius:99px; overflow:hidden; } .bar > div { height:100%; background:var(--acc); width:0; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; max-width:520px; }
+  dialog::backdrop { background:#000a; }
+  .hide { display:none !important; }
+  .steps td { padding:2px 8px 2px 0; border:0; }
+  a { color:var(--acc); }
+  .drop { border:2px dashed #33405a; border-radius:10px; padding:14px; text-align:center; color:var(--mut); }
+  .drop.over { border-color:var(--acc); color:var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Pro-EditorX</h1>
+  <span id="chips" class="row" style="margin:0"></span>
+  <span class="grow"></span>
+  <span id="busy" class="small warn"></span>
+  <button onclick="openSettings()">⚙️ ตั้งค่า</button>
+</header>
+<main>
+  <aside>
+    <div class="row" style="margin-top:0"><b>ตอน (episodes)</b><span class="grow"></span>
+      <button class="small" onclick="openFolder('inbox')" title="เปิดโฟลเดอร์ inbox">📂</button></div>
+    <div id="eps"></div>
+    <div class="row"><input id="newEp" placeholder="ชื่อตอนใหม่ เช่น ep02" style="width:150px">
+      <button onclick="newEpisode()">+ เพิ่ม</button></div>
+    <p class="small mut">จุดสีเขียว: วิดีโอ · วิเคราะห์ · เลือกฉาก · export</p>
+  </aside>
+  <section class="view" id="view"><p class="mut">เลือกหรือเพิ่มตอนทางซ้าย</p></section>
+</main>
+
+<dialog id="dlgSettings">
+  <h3 style="margin-top:0">ตั้งค่า</h3>
+  <div class="row">ความยาวตอน <input id="tMin" type="number" min="3" max="240" style="width:70px"> –
+    <input id="tMax" type="number" min="3" max="240" style="width:70px"> นาที</div>
+  <div class="row">โมเดลถอดเสียง <select id="wModel"></select>
+    <span class="small mut">large-v3 = แม่นสุด, turbo = เร็ว ~5 เท่า</span></div>
+  <div class="row">เลือกฉากด้วย <select id="sMode">
+      <option value="auto">อัตโนมัติ (มี API key ใช้ API, ไม่มีใช้ Claude Pro)</option>
+      <option value="manual">Claude Pro (copy-paste ใน claude.ai, ไม่เสียค่า API)</option>
+      <option value="api">Claude API (อัตโนมัติ, เสียค่า API)</option></select></div>
+  <p class="small mut" id="keyNote"></p>
+  <div class="row" style="justify-content:flex-end"><button onclick="dlgSettings.close()">ยกเลิก</button>
+    <button class="pri" onclick="saveSettings()">บันทึก</button></div>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <h3 id="cTitle" style="margin-top:0"></h3><p id="cBody"></p>
+  <div class="row" style="justify-content:flex-end"><button id="cNo">ยกเลิก</button><button id="cYes" class="pri">เริ่มเลย</button></div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let cur = null, epData = null, job = null, jobNext = 0, poll = null, settings = null;
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opt,
+                               body: opt.body && typeof opt.body !== "string" ? JSON.stringify(opt.body) : opt.body});
+  const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; }
+  if (!r.ok) throw new Error((d && d.detail) || t || r.status);
+  return d;
+}
+const post = (p, b) => api(p, {method: "POST", body: b || {}});
+function fmt(sec) { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); }
+function confirmBox(title, body) {
+  return new Promise(res => { $("#cTitle").textContent = title; $("#cBody").innerHTML = body;
+    $("#cYes").onclick = () => { dlgConfirm.close(); res(true); }; $("#cNo").onclick = () => { dlgConfirm.close(); res(false); };
+    dlgConfirm.showModal(); });
+}
+function toast(msg, cls = "") { const b = $("#busy"); b.className = "small " + cls; b.textContent = msg; }
+
+// ---------- status / settings
+async function loadStatus() {
+  const s = await api("/api/status");
+  const pick = ["ffmpeg", "GPU", "Whisper", "API key"];
+  $("#chips").innerHTML = s.checks.filter(c => pick.includes(c.name)).map(c =>
+    `<span class="chip ${c.ok ? "ok" : (c.name === "API key" ? "" : "bad")}" title="${esc(c.detail + (c.fix ? " — " + c.fix : ""))}">${esc(c.name)} ${c.ok ? "✓" : "✗"}</span>`).join("")
+    + `<span class="chip ok">เลือกฉาก: ${s.mode === "api" ? "Claude API" : "Claude Pro"}</span>`;
+  if (s.busy && !job) { job = s.busy; jobNext = 0; startPoll(); }
+}
+async function openSettings() {
+  settings = await api("/api/settings");
+  $("#tMin").value = settings.target_minutes[0]; $("#tMax").value = settings.target_minutes[1];
+  $("#wModel").innerHTML = settings.whisper_models.map(m => `<option ${m === settings.whisper_model ? "selected" : ""}>${m}</option>`).join("");
+  $("#sMode").value = settings.select_mode;
+  $("#keyNote").textContent = settings.api_key ? "พบ ANTHROPIC_API_KEY ในเครื่อง" : "ไม่พบ ANTHROPIC_API_KEY: ใช้โหมด Claude Pro ได้เลย";
+  dlgSettings.showModal();
+}
+async function saveSettings() {
+  try { await post("/api/settings", {target_minutes: [+$("#tMin").value, +$("#tMax").value],
+                                     whisper_model: $("#wModel").value, select_mode: $("#sMode").value});
+        dlgSettings.close(); loadStatus(); if (cur) loadEp(cur); }
+  catch (e) { alert(e.message); }
+}
+
+// ---------- episodes
+async function loadEps() {
+  const eps = await api("/api/episodes");
+  $("#eps").innerHTML = eps.map(e => `<div class="ep ${e.name === cur ? "sel" : ""}" onclick="selectEp('${esc(e.name)}')">
+      <span>${esc(e.name)}</span><span class="dots">
+      <span class="dot ${e.files ? "on" : ""}"></span><span class="dot ${e.running ? "run" : e.analyzed ? "on" : ""}"></span>
+      <span class="dot ${e.selected ? "on" : ""}"></span><span class="dot ${e.exported ? "on" : ""}"></span></span></div>`).join("")
+    || `<p class="small mut">ยังไม่มีตอน</p>`;
+}
+async function newEpisode() {
+  const n = $("#newEp").value.trim(); if (!n) return;
+  try { await post("/api/episodes", {name: n}); $("#newEp").value = ""; await loadEps(); selectEp(n); }
+  catch (e) { alert(e.message); }
+}
+function selectEp(n) { cur = n; loadEps(); loadEp(n); }
+const openFolder = (where, ep) => post("/api/open", {where, ep}).catch(e => alert(e.message));
+
+async function loadEp(n) {
+  epData = await api("/api/episodes/" + encodeURIComponent(n));
+  render();
+  if (epData.analyzed && epData.mode === "manual" && !epData.selected && !(job && job.state === "running")) loadManual();
+}
+
+function render() {
+  const e = epData, running = job && job.state === "running";
+  const ed = e.edit, segs = ed ? ed.segments : [];
+  const onSec = segs.filter(s => !s.skip).reduce((a, s) => a + s.e - s.s, 0);
+  $("#view").innerHTML = `
+  <div class="row" style="margin-top:0"><h2 style="margin:0">${esc(e.name)}</h2><span class="grow"></span>
+    <button class="pri big" ${running || !e.files ? "disabled" : ""} onclick="runAll()">▶ ทำทั้งหมด (วิเคราะห์ → เลือกฉาก → export)</button></div>
+  <p class="small mut">ความยาวเป้าหมาย ${e.target[0]}–${e.target[1]} นาที · เลือกฉากด้วย ${e.mode === "api" ? "Claude API" : "Claude Pro (copy-paste)"} · <a href="#" onclick="openSettings();return false">เปลี่ยน</a></p>
+
+  <div class="card"><h2><span class="num ${e.files ? "done" : ""}">1</span> วิดีโอ</h2>
+    ${e.file_list.length ? `<table><tr><th>ไฟล์</th><th>ความยาว</th><th>ขนาด</th></tr>${e.file_list.map(f =>
+      `<tr><td>${esc(f.name)}</td><td>${fmt(f.dur)}</td><td>${f.gb} GB</td></tr>`).join("")}</table>
+      <p class="small mut">รวม ${e.hours} ชม. · เรียงตามชื่อไฟล์ = ลำดับในตอน</p>` : `<p class="mut">ยังไม่มีวิดีโอ</p>`}
+    <div class="drop" id="drop">ลากไฟล์ .mkv / .mp4 มาวางที่นี่ หรือ <a href="#" onclick="$('#pick').click();return false">เลือกไฟล์</a>
+      · หรือ <a href="#" onclick="openFolder('inbox','${esc(e.name)}');return false">เปิดโฟลเดอร์</a> แล้ว copy เอง
+      <input type="file" id="pick" multiple accept=".mkv,.mp4" class="hide" onchange="uploadFiles(this.files)">
+      <div id="up" class="hide"><div class="small" id="upName"></div><div class="bar"><div id="upBar"></div></div></div></div>
+  </div>
+
+  <div class="card"><h2><span class="num ${e.analyzed ? "done" : ""}">2</span> วิเคราะห์ (ถอดเสียง + หาช่วงมันส์)</h2>
+    ${e.analyzed ? `<p class="ok">เสร็จแล้ว · ${e.candidates} ช่วงที่น่าสนใจ</p>` : `<p class="mut">ใช้ GPU ประมาณ ${e.analyze_min} นาที</p>`}
+    <div class="row"><button ${running || !e.files ? "disabled" : ""} onclick="startJob('analyze')">${e.analyzed ? "วิเคราะห์ใหม่" : "เริ่มวิเคราะห์"}</button></div>
+  </div>
+
+  <div class="card"><h2><span class="num ${e.selected ? "done" : ""}">3</span> เลือกฉากด้วย Claude</h2>
+    ${!e.analyzed ? `<p class="mut">ต้องวิเคราะห์ก่อน</p>` : e.mode === "api" ? `
+      <div class="row"><button onclick="estimate()" ${running ? "disabled" : ""}>ประเมินค่าใช้จ่าย</button>
+      <button class="pri" ${running ? "disabled" : ""} onclick="startSelectApi()">${e.selected ? "เลือกใหม่" : "เริ่มเลือกฉาก"}</button>
+      <span id="est" class="small mut"></span>${e.cost_thb != null ? `<span class="small mut">ครั้งล่าสุด ${e.cost_thb} บาท</span>` : ""}</div>` : `
+      <div id="manual">${e.selected ? `<p class="ok">เลือกแล้ว</p>` : `<p class="mut">กำลังโหลด…</p>`}</div>
+      ${e.selected ? `<div class="row"><button ${running ? "disabled" : ""} onclick="resetManual()">เลือกฉากใหม่ (เริ่ม copy-paste ใหม่)</button></div>` : ""}`}
+  </div>
+
+  <div class="card"><h2><span class="num ${e.selected ? "done" : ""}">4</span> ตรวจฉาก</h2>
+    ${ed ? `<p><b>${esc(ed.title_th)}</b><br><span class="small mut">${esc(ed.summary_th)}</span></p>
+      <p>${segs.filter(s => !s.skip).length}/${segs.length} ฉาก · <b id="tot">${(onSec / 60).toFixed(1)}</b> นาที
+        <span class="small mut">(เอาเครื่องหมายถูกออก = ตัดฉากนั้นทิ้ง แล้วกด export ใหม่)</span></p>
+      ${ed.warnings.length ? `<p class="small warn">${ed.warnings.map(esc).join("<br>")}</p>` : ""}
+      <table><tr><th></th><th>#</th><th>บทบาท</th><th>ฉาก</th><th>ไฟล์ · เวลา</th><th>ยาว</th></tr>
+      ${segs.map(s => `<tr class="${s.skip ? "off" : ""}"><td><input type="checkbox" ${s.skip ? "" : "checked"} onchange="toggleSeg(${s.i}, !this.checked)"></td>
+        <td>${s.i}</td><td><span class="role ${esc(s.role)}">${esc(s.role)}</span></td>
+        <td>${esc(s.title_th)}<div class="small mut">${esc(s.beat)} · ${esc(s.reason)}</div></td>
+        <td class="small">${esc((e.edit.files[s.f] || {}).name || s.f)}<br>${fmt(s.ls)}–${fmt(s.le)}</td><td>${fmt(s.e - s.s)}</td></tr>`).join("")}</table>`
+      : `<p class="mut">ยังไม่มี</p>`}
+  </div>
+
+  <div class="card"><h2><span class="num ${e.exported ? "done" : ""}">5</span> Export ไป DaVinci Resolve</h2>
+    <div class="row"><button class="pri" ${running || !e.selected ? "disabled" : ""} onclick="startJob('export')">${e.exported ? "Export ใหม่" : "Export"}</button>
+      <button onclick="openFolder('output')">📂 เปิดโฟลเดอร์ output</button></div>
+    ${e.outputs.length ? `<p class="small">${e.outputs.map(esc).join("<br>")}</p>
+      <ol class="small mut"><li>DaVinci: <b>File › Import › Timeline…</b> เลือกไฟล์ <b>.fcpxml</b></li>
+      <li>ซับ: <b>File › Import › Subtitle…</b> เลือก <b>.srt</b> แล้วลากวางต้นไทม์ไลน์</li>
+      <li>วิดีโอต้องอยู่ที่เดิมใน inbox (ไม่มีการ render ใหม่)</li></ol>` : ""}
+  </div>
+
+  <div class="card ${job && job.ep === e.name ? "" : "hide"}" id="jobCard"><h2>งานที่กำลังทำ <span id="jobState" class="small"></span></h2>
+    <table class="steps small" id="jobSteps"></table><pre class="log" id="jobLog"></pre></div>`;
+  wireDrop();
+  if (job && job.ep === e.name) showJob(true);
+}
+
+// ---------- upload
+function wireDrop() {
+  const d = $("#drop"); if (!d) return;
+  d.ondragover = ev => { ev.preventDefault(); d.classList.add("over"); };
+  d.ondragleave = () => d.classList.remove("over");
+  d.ondrop = ev => { ev.preventDefault(); d.classList.remove("over"); uploadFiles(ev.dataTransfer.files); };
+}
+async function uploadFiles(files) {
+  for (const f of files) {
+    if (!/\.(mkv|mp4)$/i.test(f.name)) { alert("ข้าม " + f.name + " (รับเฉพาะ .mkv / .mp4)"); continue; }
+    $("#up").classList.remove("hide"); $("#upName").textContent = "กำลัง copy " + f.name + " …";
+    await new Promise((res, rej) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", `/api/episodes/${encodeURIComponent(cur)}/upload?name=${encodeURIComponent(f.name)}`);
+      x.upload.onprogress = ev => { $("#upBar").style.width = (100 * ev.loaded / ev.total).toFixed(1) + "%"; };
+      x.onload = () => x.status < 300 ? res() : rej(new Error(x.responseText)); x.onerror = () => rej(new Error("upload failed"));
+      x.send(f);
+    }).catch(e => alert(e.message));
+  }
+  loadEps(); loadEp(cur);
+}
+
+// ---------- jobs
+async function startJob(kind, force) {
+  const e = epData;
+  if (kind === "analyze" && !await confirmBox("เริ่มวิเคราะห์?",
+      `${e.hours} ชม. ของวิดีโอ จะใช้ GPU ประมาณ <b>${e.analyze_min} นาที</b> ระหว่างนี้เครื่องจะทำงานหนัก` +
+      (e.analyzed ? `<br><label><input type="checkbox" id="forceChk"> ทำใหม่ทั้งหมด (ปกติจะข้ามขั้นที่เสร็จแล้ว)</label>` : ""))) return;
+  if (kind === "analyze" && $("#forceChk")) force = $("#forceChk").checked;
+  try { job = await post("/api/jobs", {ep: cur, kind, force: !!force}); jobNext = 0; startPoll(); render(); }
+  catch (err) { alert(err.message); }
+}
+async function runAll() {
+  const e = epData;
+  const extra = e.mode === "api" ? "ขั้นเลือกฉากจะเรียก Claude API (เสียค่าใช้จ่ายเล็กน้อย)" :
+    "ขั้นเลือกฉากจะหยุดรอให้คุณ copy-paste กับ Claude Pro";
+  if (!await confirmBox("ทำทั้งหมด?", `วิเคราะห์ (ประมาณ ${e.analyzed ? "ข้าม: ทำไว้แล้ว" : e.analyze_min + " นาที"}) → เลือกฉาก → export<br>${extra}`)) return;
+  try { job = await post("/api/jobs", {ep: cur, kind: "run"}); jobNext = 0; startPoll(); render(); }
+  catch (err) { alert(err.message); }
+}
+function startPoll() { clearInterval(poll); poll = setInterval(pollJob, 1000); pollJob(); }
+async function pollJob() {
+  if (!job) return;
+  let v; try { v = await api(`/api/jobs/${job.id}?since=${jobNext}`); } catch { return; }
+  job.state = v.state; job.message = v.message; job.steps = v.steps; job.elapsed = v.elapsed; job.ep = v.ep;
+  job.log = (job.log || []).concat(v.log); jobNext = v.next;
+  toast(v.state === "running" ? `⏳ ${v.kind} ${v.ep} · ${fmt(v.elapsed)}` : "", "warn");
+  showJob(false);
+  if (v.state !== "running") {
+    clearInterval(poll); poll = null; loadEps();
+    if (cur === v.ep) await loadEp(cur);
+    if (v.state === "needs_input" && cur === v.ep) loadManual();
+  }
+}
+function showJob(full) {
+  const c = $("#jobCard"); if (!c || !job || job.ep !== cur) return;
+  c.classList.remove("hide");
+  const st = {running: `<span class="warn">กำลังทำ · ${fmt(job.elapsed || 0)}</span>`, done: `<span class="ok">เสร็จ ✓ (${fmt(job.elapsed || 0)})</span>`,
+              error: `<span class="bad">ผิดพลาด</span>`, needs_input: `<span class="warn">รอคุณ copy-paste กับ Claude (ข้อ 3)</span>`}[job.state] || "";
+  $("#jobState").innerHTML = st;
+  $("#jobSteps").innerHTML = (job.steps || []).map(r => `<tr><td>${esc(r[0])}</td><td>${fmt(r[1])}</td><td class="mut">${esc(r[2])}</td></tr>`).join("");
+  const l = $("#jobLog"); const atEnd = l.scrollTop + l.clientHeight >= l.scrollHeight - 10;
+  l.textContent = (job.log || []).join("\n") + (job.state === "error" ? "\n\n❌ " + job.message : "");
+  if (atEnd || full) l.scrollTop = l.scrollHeight;
+}
+
+// ---------- select: API
+async function estimate() {
+  $("#est").textContent = "กำลังคำนวณ…";
+  try { const d = await api(`/api/episodes/${encodeURIComponent(cur)}/estimate`);
+        $("#est").textContent = `ประมาณ ${d.total_thb.toFixed(2)} บาท ($${d.total_usd.toFixed(3)})`; return d; }
+  catch (e) { $("#est").textContent = e.message; }
+}
+async function startSelectApi() {
+  const d = await estimate(); if (!d) return;
+  if (!await confirmBox("เรียก Claude API?", `ค่าใช้จ่ายประมาณ <b>${d.total_thb.toFixed(2)} บาท</b> (${d.chunks} + 1 ครั้ง)`)) return;
+  startJob("select", epData.selected);
+}
+
+// ---------- select: Claude Pro (manual)
+async function loadManual(state) {
+  const box = $("#manual"); if (!box) return;
+  try { state = state || await api(`/api/episodes/${encodeURIComponent(cur)}/manual`); }
+  catch (e) { box.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  if (state.done) { loadEp(cur); return; }
+  const what = state.step === 1 ? "ให้คะแนนทุกช่วง" : "เรียงฉากเป็นตอน";
+  box.innerHTML = `
+    <p><b>ขั้น ${state.step}/2: ${what}</b> ${state.is_fix ? `<span class="warn">— คำตอบก่อนหน้าผิด ส่งข้อความแก้นี้ในแชทเดิม</span>` : ""}</p>
+    <div class="row"><button class="pri" onclick="copyPrompt()">① Copy ข้อความ</button>
+      <a href="https://claude.ai/new" target="_blank"><button>② เปิด claude.ai</button></a>
+      <span class="small mut">วางแล้วส่ง (ถ้าเลือกโมเดลได้ ขั้น 2 ใช้ Opus จะดีกว่า)</span></div>
+    <details><summary class="small mut">ดูข้อความ (${state.prompt.length.toLocaleString()} ตัวอักษร)</summary>
+      <textarea id="mPrompt" readonly>${esc(state.prompt)}</textarea></details>
+    <p class="small" style="margin-bottom:4px">③ วางคำตอบทั้งหมดของ Claude ที่นี่ (มีข้อความอื่นหรือ \`\`\`json ปนมาได้)</p>
+    <textarea id="mAnswer" placeholder='{"items": [ ... ]}'>${esc(state.answer)}</textarea>
+    <div class="row"><button class="pri" onclick="submitAnswer('${esc(state.answer_file)}')">④ ส่งคำตอบ</button>
+      <span id="mMsg" class="small"></span></div>`;
+  box.dataset.prompt = state.prompt;
+}
+async function copyPrompt() {
+  const t = $("#manual").dataset.prompt;
+  try { await navigator.clipboard.writeText(t); }
+  catch { const ta = $("#mPrompt"); ta.closest("details").open = true; ta.select(); document.execCommand("copy"); }
+  $("#mMsg").textContent = "Copy แล้ว ✓ ไปวางใน claude.ai"; $("#mMsg").className = "small ok";
+}
+async function submitAnswer(file) {
+  $("#mMsg").textContent = "กำลังตรวจ…"; $("#mMsg").className = "small mut";
+  try { const s = await post(`/api/episodes/${encodeURIComponent(cur)}/manual`, {answer_file: file, text: $("#mAnswer").value});
+        if (s.done) { await loadEp(cur); loadEps(); startJob("export", true); return; }
+        await loadManual(s);
+        if (!s.is_fix) { $("#mMsg").textContent = "ผ่าน ✓ ไปขั้นต่อไป"; $("#mMsg").className = "small ok"; } }
+  catch (e) { $("#mMsg").textContent = e.message; $("#mMsg").className = "small bad"; }
+}
+async function resetManual() {
+  if (!await confirmBox("เลือกฉากใหม่?", "จะลบคำตอบเดิมของ Claude แล้วเริ่ม copy-paste ใหม่ตั้งแต่ขั้น 1")) return;
+  const s = await post(`/api/episodes/${encodeURIComponent(cur)}/manual`, {reset: true});
+  epData.selected = false; render(); loadManual(s);
+}
+
+// ---------- review
+async function toggleSeg(i, skip) {
+  try { const r = await post(`/api/episodes/${encodeURIComponent(cur)}/segments/${i}`, {skip});
+        const s = epData.edit.segments.find(x => x.i === i); s.skip = skip; epData.exported = false; render(); }
+  catch (e) { alert(e.message); }
+}
+
+loadStatus(); loadEps().then(() => { const f = document.querySelector(".ep"); if (f) f.click(); });
+setInterval(() => { if (!poll) { loadStatus(); loadEps(); } }, 15000);
+</script>
+</body>
+</html>

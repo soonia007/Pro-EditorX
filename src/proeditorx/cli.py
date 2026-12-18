@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="use a Claude Pro chat (claude.ai) by copy-paste instead of the API")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
+    ui = sub.add_parser("ui", help="open the web UI (everything from the browser)")
+    ui.add_argument("--port", type=int, help="default from config ui.port (8765)")
+    ui.add_argument("--no-browser", action="store_true", help="do not open the browser")
     ex = sub.add_parser("export", help="work/<ep>/edit.json -> output/<ep>.fcpxml + .srt (DaVinci Resolve)")
     ex.add_argument("ep", help="episode folder name")
     ex.add_argument("--force", action="store_true", help="rewrite the files")
@@ -57,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         return _export_cmd(args)
     if args.command == "export":
         return _export_cmd(args)
+    if args.command == "ui":
+        from .ui.server import serve
+        serve(args.config, port=args.port, open_browser=not args.no_browser)
+        return 0
     return 1
 
 

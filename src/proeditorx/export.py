@@ -62,6 +62,8 @@ def timeline(edit: dict, fps: Fraction) -> list[dict]:
     """Segments in playback order with frame-exact source in/out and timeline offset."""
     out, at = [], 0
     for sg in edit["segments"]:
+        if sg.get("skip"):            # turned off in the UI review
+            continue
         src_in = to_frames(sg["ls"], fps)
         dur = to_frames(sg["le"], fps) - src_in
         if dur <= 0:

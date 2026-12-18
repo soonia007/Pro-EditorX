@@ -15,7 +15,7 @@ File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve A
    Code: src/proeditorx/{media,transcribe,signals,candidates,analyze}.py
 2. Select (Claude API, once per episode): candidates.json -> work/<ep>/edit.json
 3. Export: edit.json -> output/<ep>.fcpxml + output/<ep>.srt
-4. Monitor (later): local web UI that asks before starting heavy work
+4. UI: `proeditorx ui` (src/proeditorx/ui/): the user does everything from the browser
 
 ## Folders
 - inbox/    raw recordings (input, never modified)
@@ -50,4 +50,5 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - `proeditorx select <ep> [--target 35] [--dry-run] [--force] [--manual]`; `proeditorx run <ep>`
   (--manual = copy-paste through a Claude Pro chat; the user has no API key)
 - `proeditorx export <ep>` -> output/<ep>.fcpxml + .srt; `run` = analyze + select + export
+- `proeditorx ui` (or ProEditorX.bat / .command): web UI on http://127.0.0.1:8765
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

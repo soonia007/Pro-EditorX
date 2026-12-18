@@ -15,6 +15,11 @@ cp config.example.yaml config.yaml
 Set `ANTHROPIC_API_KEY` in your environment.
 
 ## Use
+Easiest: double-click **ProEditorX.bat** (Windows) or **ProEditorX.command** (Mac), or run
+`proeditorx ui`. The browser opens on http://127.0.0.1:8765 and everything (add videos,
+analyze, pick scenes with Claude, review, export for DaVinci) is done there.
+
+Command line, same steps:
 ```
 proeditorx doctor
 proeditorx analyze ep01          # reads inbox/ep01/*.mkv|*.mp4 in filename order

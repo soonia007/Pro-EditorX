@@ -46,6 +46,8 @@ DEFAULTS: dict[str, Any] = {
         "keywords_file": "keywords_th.txt",
         "txt_max_chars": 300,
     },
+    "select_mode": "auto",   # auto = API if ANTHROPIC_API_KEY is set, else manual (Claude Pro chat)
+    "ui": {"host": "127.0.0.1", "port": 8765},
     "claude_model_fast": "claude-haiku-5-5",
     "claude_model_smart": "claude-opus-5-5",
     "thb_per_usd": 36.0,

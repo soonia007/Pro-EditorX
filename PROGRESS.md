@@ -80,8 +80,23 @@
 - [ ] Verify import in DaVinci Resolve free (File > Import > Timeline) on ep01: media links,
       cut points, audio tracks (1-track mixed + OBS 3-track), subtitle sync
 
-## Phase 4 — Monitor
-- [ ] FastAPI + plain HTML/JS UI; confirm before heavy jobs; progress view
+## Phase 4 — UI — `proeditorx ui` (or double-click ProEditorX.bat / ProEditorX.command)
+- [x] FastAPI + one plain HTML/JS page (src/proeditorx/ui/), Thai labels, localhost only
+      (POSTs from another site's Origin refused), opens the browser
+- [x] Episodes list with stage dots; new episode; add videos by drag-drop/upload (streamed to
+      inbox/<ep>/) or "open folder"; file list with durations
+- [x] Analyze with a confirm dialog (GPU minutes estimate from the RTX 3070 timings, optional redo)
+- [x] Select: API mode (cost estimate in THB + confirm) or Claude Pro mode (copy prompt, open
+      claude.ai, paste answer, validated in place, fix message on a bad answer, reset); export
+      starts by itself after the last answer
+- [x] Review: title, summary, warnings, segment table; untick = skip (edit.json "skip"; export
+      leaves it out); live total
+- [x] Export + Resolve import steps + open output folder; "Run all" = analyze -> select -> export
+- [x] One job at a time, live log + step table (polling); settings (target length, whisper model,
+      select mode) saved into config.yaml keeping its comments
+- [x] Tests: tests/test_ui.py (API, full Claude Pro flow, upload, skip, origin check); checked in
+      Chromium (Playwright) end to end, no JS errors
+- [ ] Cancel a running job; video preview of a segment in the browser
 
 ## Phase 5 — Excitement
 - [ ] Better excitement scoring (laughs, shouts, game events, co-op reactions)
