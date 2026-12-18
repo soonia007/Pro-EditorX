@@ -153,9 +153,15 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             return JSONResponse({"detail": "forbidden origin"}, status_code=403)
         return await call_next(request)
 
+    import hashlib
+    from fastapi.responses import HTMLResponse
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    build = hashlib.sha1(page.encode("utf-8")).hexdigest()[:10]
+    page = page.replace("__BUILD__", build)
+
     @app.get("/")
     def index():
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+        return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
     # -- status / settings
     @app.get("/api/status")
@@ -166,7 +172,7 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             ok, detail, fix = fn()
             checks.append({"name": name, "ok": ok, "detail": detail, "fix": fix})
         j = runner.busy()
-        return {"checks": checks, "mode": resolve_mode(c), "busy": j.view(len(j.log)) if j else None,
+        return {"checks": checks, "mode": resolve_mode(c), "build": build, "busy": j.view(len(j.log)) if j else None,
                 "root": str(c["_root"]), "config_file": str(c["_file"] or "")}
 
     @app.get("/api/settings")

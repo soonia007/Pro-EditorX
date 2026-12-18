@@ -276,6 +276,7 @@ details summary { cursor:pointer; color:var(--mut); font-size:12.5px; margin:8px
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ic = (n, cls = "") => `<svg class="i ${cls}"><use href="#i-${n}"/></svg>`;
+const BUILD = "__BUILD__";
 let cur = null, epData = null, job = null, jobNext = 0, poll = null, settings = null, dockOpen = false, eps = [];
 const ROLE = {hook_cold_open: ["#d946ef", "ทีเซอร์เปิด"], intro: ["#3b82f6", "เปิดเรื่อง"], build: ["#64748b", "ดำเนินเรื่อง"],
               peak: ["#f97316", "ไฮไลต์"], resolution: ["#14b8a6", "คลี่คลาย"], outro: ["#8b5cf6", "ปิดท้าย"]};
@@ -306,6 +307,7 @@ function confirmBox(title, body, yes = "เริ่มเลย") {
 // ---------- status / settings
 async function loadStatus() {
   const s = await api("/api/status");
+  if (s.build && s.build !== BUILD) { location.reload(); return; }   // app was updated: load the new page
   const show = {ffmpeg: "ffmpeg", GPU: "GPU", Whisper: "Whisper"};
   $("#health").innerHTML = s.checks.filter(c => show[c.name]).map(c =>
       `<span class="pill ${c.ok ? "ok" : "bad"}" title="${esc(c.detail + (c.fix ? " — " + c.fix : ""))}"><span class="d"></span>${esc(c.name)}</span>`).join("")
@@ -577,19 +579,22 @@ async function loadManual(state) {
   catch (e) { box.innerHTML = `<div class="callout bad">${ic("alert", "sm")} ${esc(e.message)}</div>`; return; }
   if (state.done) { loadEp(cur); return; }
   const what = state.step === 1 ? "ให้คะแนนทุกช่วง" : "เรียงฉากเป็นตอน";
+  const next2 = state.step === 2 && !state.is_fix && !state.error;
   box.innerHTML = `
     <div class="substeps"><span class="${state.step === 1 ? "on" : "done"}">ขั้น 1/2 · ให้คะแนนทุกช่วง</span><span class="${state.step === 2 ? "on" : ""}">ขั้น 2/2 · เรียงฉากเป็นตอน</span></div>
+    ${next2 ? `<div class="callout ok">${ic("check", "sm")}<div><b>ขั้น 1 เสร็จแล้ว</b> · ต่อไป: กด <b>Copy ข้อความขั้น 2</b> แล้ววางใน
+      <b>แชทใหม่</b> ของ claude.ai · คำตอบที่ถูกจะขึ้นต้นด้วย <span class="mono">{"title_th"</span></div></div>` : ""}
     ${state.error && !state.is_fix ? `<div class="callout bad">${ic("alert", "sm")}<div><b>ยังรับคำตอบนี้ไม่ได้</b><br>${esc(state.error)}</div></div>` : ""}
     ${state.is_fix ? `<div class="callout warn">${ic("alert", "sm")}<div><b>คำตอบยังไม่ถูกต้อง</b>${state.error ? ": " + esc(state.error) : ""}<br>
       กด Copy ด้านล่าง (เป็นข้อความขอให้ Claude แก้) แล้วส่งใน<b>แชทเดิม</b> จากนั้นวางคำตอบใหม่</div></div>` : ""}
     <div class="guide">
-      <div class="g"><b><span class="k">1</span>Copy</b><button class="btn pri" style="width:100%;justify-content:center;margin-top:6px" onclick="copyPrompt()">${ic("copy", "sm")} Copy ข้อความ</button></div>
+      <div class="g"><b><span class="k">1</span>Copy</b><button class="btn pri" style="width:100%;justify-content:center;margin-top:6px" onclick="copyPrompt()">${ic("copy", "sm")} ${state.is_fix ? "Copy ข้อความขอแก้" : "Copy ข้อความขั้น " + state.step}</button></div>
       <div class="g"><b><span class="k">2</span>ถาม Claude</b><a href="https://claude.ai/new" target="_blank"><button class="btn" style="width:100%;justify-content:center;margin-top:6px">${ic("ext", "sm")} เปิด claude.ai</button></a></div>
       <div class="g"><b><span class="k">3</span>วางคำตอบ</b>กด Copy ใต้คำตอบ แล้ววางในช่องด้านล่าง</div>
       <div class="g"><b><span class="k">4</span>ส่งคำตอบ</b>ระบบตรวจให้ทันที${state.step === 2 ? " · ขั้นนี้ถ้าเลือกได้ ใช้ Opus" : ""}</div></div>
     <details><summary>ดูข้อความที่จะ copy (${state.prompt.length.toLocaleString()} ตัวอักษร)</summary>
       <textarea class="input" id="mPrompt" readonly>${esc(state.prompt)}</textarea></details>
-    <textarea class="input" id="mAnswer" placeholder="วางคำตอบทั้งหมดของ Claude ที่นี่ (มีข้อความอื่นหรือ \`\`\`json ปนมาได้)">${esc(state.answer)}</textarea>
+    <textarea class="input" id="mAnswer" placeholder="วางคำตอบขั้น ${state.step} ของ Claude ที่นี่ (ขึ้นต้นด้วย ${state.step === 1 ? '{&quot;items&quot;' : '{&quot;title_th&quot;'} · มีข้อความอื่นหรือ \`\`\`json ปนมาได้)">${esc(state.answer)}</textarea>
     <div class="row" style="margin-top:10px"><button class="btn pri" onclick="submitAnswer('${esc(state.answer_file)}')">${ic("send", "sm")} ส่งคำตอบ</button>
       <span id="mMsg" class="small"></span></div>`;
   box.dataset.prompt = state.prompt;
