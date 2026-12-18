@@ -69,13 +69,17 @@ def file_signals(audio_dir: Path, meta: dict, n: int, a: dict,
     floor = a["voice_floor_db"]
 
     vdb = np.max([lv[v][0] for v in voice], axis=0)
+    burst_k, burst_min = a["burst_k_db"], a["burst_min_db"]
+    if meta.get("mode") == "mixed":  # game sounds share the track: be stricter
+        burst_k += a["mixed_burst_extra_db"]
+        burst_min += a["mixed_burst_extra_db"]
     peaks = np.zeros(n, bool)
     bursts = np.zeros(n, bool)
     for v in voice:
         db, bmax = lv[v]
         med = rolling_median(db, win)
         peaks |= (db > med + a["peak_k_db"]) & (db > floor)
-        bursts |= (bmax > med + a["burst_k_db"]) & (bmax > a["burst_min_db"])
+        bursts |= (bmax > med + burst_k) & (bmax > burst_min)
     gpk = np.zeros(n, bool)
     if game and game not in voice:
         gdb = lv[game][0]

@@ -43,8 +43,12 @@ def load_raw16k(path: Path) -> np.ndarray:
 
 
 class Transcriber:
+    """Settings come from config (see config.example.yaml, 'whisper' section)."""
+
     def __init__(self, model: str, language: str, device: str = "auto",
-                 compute_type: str = "auto", batch_size: int = 16, mlx_repo: str | None = None):
+                 compute_type: str = "auto", batch_size: int = 8, mlx_repo: str | None = None,
+                 beam_size: int = 5, word_timestamps: bool = True, initial_prompt: str | None = None,
+                 hotwords: str | None = None, vad: dict | None = None):
         self.model_name = model
         self.language = language
         self.device = resolve_device(device)
@@ -53,8 +57,20 @@ class Transcriber:
             self.compute_type = "float16" if self.device == "cuda" else "int8"
         self.batch_size = batch_size
         self.mlx_repo = mlx_repo or f"mlx-community/whisper-{model}"
+        self.beam_size = beam_size
+        self.word_timestamps = word_timestamps
+        self.initial_prompt = initial_prompt or None
+        self.hotwords = hotwords or None
+        self.vad = vad or {}
         self._model = None
         self._pipe = None
+
+    @classmethod
+    def from_config(cls, cfg: dict) -> "Transcriber":
+        return cls(cfg["whisper_model"], cfg["language"], cfg["device"], cfg["compute_type"],
+                   int(cfg["whisper_batch_size"]), cfg.get("mlx_repo"),
+                   int(cfg["whisper_beam_size"]), bool(cfg["whisper_word_timestamps"]),
+                   cfg.get("whisper_prompt"), cfg.get("whisper_hotwords"), cfg.get("vad"))
 
     def _load(self) -> None:
         if self.device == "mlx" or self._model is not None:
@@ -64,31 +80,58 @@ class Transcriber:
             add_nvidia_lib_dirs()
         os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
         from faster_whisper import WhisperModel
-        log.info("loading whisper %s on %s (%s)", self.model_name, self.device, self.compute_type)
+        log.info("loading whisper %s on %s (%s, batch %d, beam %d)", self.model_name, self.device,
+                 self.compute_type, self.batch_size, self.beam_size)
         self._model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type)
         if self.batch_size > 1:
             from faster_whisper import BatchedInferencePipeline
             self._pipe = BatchedInferencePipeline(model=self._model)
 
-    def transcribe(self, audio: np.ndarray) -> list[tuple[float, float, str]]:
-        total = len(audio) / 16000
-        if self.device == "mlx":
-            import mlx_whisper
-            res = mlx_whisper.transcribe(audio, path_or_hf_repo=self.mlx_repo,
-                                         language=self.language, condition_on_previous_text=False)
-            return [(float(s["start"]), float(s["end"]), s["text"].strip()) for s in res["segments"]]
-        self._load()
-        if self._pipe is not None:
+    def _run(self, audio: np.ndarray, batch_size: int) -> list[dict]:
+        common = dict(language=self.language, vad_filter=True, vad_parameters=self.vad or None,
+                      beam_size=self.beam_size, word_timestamps=self.word_timestamps,
+                      initial_prompt=self.initial_prompt, hotwords=self.hotwords)
+        if batch_size > 1 and self._pipe is not None:
             # without_timestamps defaults to True in batched mode -> one segment per ~30 s chunk
-            segs, _ = self._pipe.transcribe(audio, language=self.language, vad_filter=True,
-                                            batch_size=self.batch_size, without_timestamps=False)
+            segs, _ = self._pipe.transcribe(audio, batch_size=batch_size, without_timestamps=False, **common)
         else:
-            segs, _ = self._model.transcribe(audio, language=self.language, vad_filter=True,
-                                             condition_on_previous_text=False, beam_size=5)
+            segs, _ = self._model.transcribe(audio, condition_on_previous_text=False, **common)
+        total = len(audio) / 16000
         out, mark = [], 600.0
         for s in segs:
-            out.append((float(s.start), float(s.end), s.text.strip()))
+            seg = {"s": round(float(s.start), 2), "e": round(float(s.end), 2), "t": s.text.strip()}
+            if s.words:
+                seg["w"] = [[round(float(w.start), 2), round(float(w.end), 2), w.word.strip()]
+                            for w in s.words if w.word.strip()]
+            out.append(seg)
             if s.end >= mark:
                 log.info("   transcribed %.0f / %.0f min", s.end / 60, total / 60)
                 mark += 600.0
         return out
+
+    def transcribe(self, audio: np.ndarray) -> list[dict]:
+        """Return segments [{"s","e","t","w":[[s,e,word],...]}] in seconds of this audio."""
+        if self.device == "mlx":
+            import mlx_whisper
+            res = mlx_whisper.transcribe(audio, path_or_hf_repo=self.mlx_repo, language=self.language,
+                                         condition_on_previous_text=False,
+                                         word_timestamps=self.word_timestamps,
+                                         initial_prompt=self.initial_prompt)
+            out = []
+            for s in res["segments"]:
+                seg = {"s": round(float(s["start"]), 2), "e": round(float(s["end"]), 2), "t": s["text"].strip()}
+                if s.get("words"):
+                    seg["w"] = [[round(float(w["start"]), 2), round(float(w["end"]), 2), w["word"].strip()]
+                                for w in s["words"] if w["word"].strip()]
+                out.append(seg)
+            return out
+        self._load()
+        bs = self.batch_size
+        while True:
+            try:
+                return self._run(audio, bs)
+            except RuntimeError as e:  # CUDA OOM: halve the batch and retry
+                if "out of memory" not in str(e).lower() or bs <= 1:
+                    raise
+                bs //= 2
+                log.warning("GPU out of memory -> retrying with batch_size %d", bs)

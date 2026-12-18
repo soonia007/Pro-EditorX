@@ -6,11 +6,21 @@ paths:
   presets: presets
   prompts: prompts
 
-whisper_model: large-v3-turbo
+# --- Speech-to-text (quality profile for an 8 GB NVIDIA GPU, e.g. RTX 3070) ---
+whisper_model: large-v3       # best Thai accuracy. large-v3-turbo = ~4x faster, weaker on Thai
 language: th
 device: auto            # auto | cuda | mlx | cpu   (auto: CUDA, else mlx-whisper on Apple Silicon, else CPU)
-compute_type: auto      # auto = float16 on CUDA, int8 on CPU
-whisper_batch_size: 16  # faster-whisper batched pipeline; 1 = sequential
+compute_type: auto      # auto = float16 on CUDA, int8 on CPU. int8_float16 = less VRAM
+whisper_batch_size: 8   # halves automatically on GPU out-of-memory; 1 = sequential
+whisper_beam_size: 5
+whisper_word_timestamps: true   # precise cut points + subtitles
+# Context for Whisper: game name, player names, slang. Improves spelling. Keep short.
+whisper_prompt: "เกมมิ่งไทย สองคนเล่นเกมด้วยกัน คุยกันเป็นกันเอง หัวเราะ 555"
+whisper_hotwords: null  # e.g. "ชื่อเกม ชื่อเพื่อน ชื่อบอส"
+vad:                    # Silero VAD: lower threshold = catches quieter speech
+  threshold: 0.35
+  min_silence_duration_ms: 500
+  speech_pad_ms: 300
 mlx_repo: null          # default mlx-community/whisper-<whisper_model>
 
 tools:                  # names on PATH or full paths
@@ -30,6 +40,7 @@ analyze:
   peak_k_db: 6.0          # voice peak: dB above rolling median
   burst_k_db: 12.0        # scream/laugh-like: 0.1 s block dB above rolling median
   burst_min_db: -30.0     # ...and at least this loud (dBFS)
+  mixed_burst_extra_db: 6.0  # 1-track recordings: game sounds share the track, be stricter
   voice_floor_db: -45.0   # below = nobody talking (when no transcript)
   silence_db: -50.0       # game audio below this = quiet
   silence_min_sec: 8      # long silence = no speech + quiet game for >= N s

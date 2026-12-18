@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -83,38 +84,40 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
         st["note"] = (f"extracted {len(todo)}, cached {len(files) - len(todo)}; "
                       f"mode {'/'.join(sorted({m['mode'] for m in metas}))}")
 
-    # 3. transcript (per-file cache, then merged with global time)
+    # 3. transcript (per-file cache keyed by model, then merged with global time)
     tr_p = work / "transcript.json"
+    tag = re.sub(r"[^A-Za-z0-9.-]+", "_", cfg["whisper_model"])
+    parts = [work / f"transcript.{i}.{tag}.v3.json" for i in range(len(files))]
     with timer.step("transcript") as st:
         if not transcript:
             st["note"] = "skipped (--no-transcript)" + (", using existing" if tr_p.exists() else "")
-        elif not force and tr_p.exists() and all((work / f"transcript.{i}.v2.json").exists() for i in range(len(files))):
+        elif not force and _fresh(tr_p, *parts) and all(p.exists() for p in parts):
             st["note"] = "cached"
         else:
             done = 0
-            for i, f in enumerate(files):
-                part = work / f"transcript.{i}.v2.json"
+            for i, part in enumerate(parts):
                 if not force and part.exists():
                     continue
                 if transcriber is None:
                     from .transcribe import Transcriber
-                    transcriber = Transcriber(cfg["whisper_model"], cfg["language"], cfg["device"],
-                                              cfg["compute_type"], int(cfg["whisper_batch_size"]),
-                                              cfg.get("mlx_repo"))
+                    transcriber = Transcriber.from_config(cfg)
                 from .transcribe import load_raw16k
-                segs = transcriber.transcribe(load_raw16k(audio_dirs[i] / metas[i]["whisper"]))
-                _dump(part, [[round(s, 2), round(e, 2), t] for s, e, t in segs])
+                _dump(part, transcriber.transcribe(load_raw16k(audio_dirs[i] / metas[i]["whisper"])))
                 done += 1
             merged = []
-            for i, f in enumerate(files):
-                for s, e, t in _load(work / f"transcript.{i}.v2.json"):
-                    if t:
-                        merged.append({"s": round(f["off"] + s, 2), "e": round(f["off"] + e, 2),
-                                       "f": i, "ls": s, "le": e, "t": t})
-            dev = getattr(transcriber, "device", "?")
+            for i, (f, part) in enumerate(zip(files, parts)):
+                for x in _load(part):
+                    if x["t"]:
+                        seg = {"s": round(f["off"] + x["s"], 2), "e": round(f["off"] + x["e"], 2),
+                               "f": i, "ls": x["s"], "le": x["e"], "t": x["t"]}
+                        if x.get("w"):
+                            seg["w"] = x["w"]
+                        merged.append(seg)
+            dev = getattr(transcriber, "device", "cached")
             _dump(tr_p, {"model": cfg["whisper_model"], "lang": cfg["language"], "device": dev,
                          "segs": merged})
-            st["note"] = f"{len(merged)} segments, {done} file(s) transcribed on {dev}"
+            nw = sum(len(x.get("w", [])) for x in merged)
+            st["note"] = f"{len(merged)} segments, {nw} words, {done} file(s) transcribed on {dev}"
     segs = _load(tr_p)["segs"] if tr_p.exists() else []
 
     # 4. signals
@@ -129,7 +132,11 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
                 n = int(math.ceil(f["dur"]))
                 speech = None
                 if tr_p.exists():
-                    speech = speech_fraction([(x["ls"], x["le"]) for x in segs if x["f"] == i], n)
+                    spans = []
+                    for x in segs:
+                        if x["f"] == i:  # word spans are far tighter than segment spans
+                            spans += [(w[0], w[1]) for w in x["w"]] if x.get("w") else [(x["ls"], x["le"])]
+                    speech = speech_fraction(spans, n)
                 sg = file_signals(audio_dirs[i], metas[i], n, a, speech)
                 out.append({"f": i, "off": f["off"], "dur": f["dur"], **sg})
             _dump(sig_p, {"bin": 1, "files": out})

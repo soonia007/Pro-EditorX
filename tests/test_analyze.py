@@ -115,3 +115,59 @@ def test_cli_analyze(project):
                         "analyze", "ep01", "--no-transcript"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "candidates" in r.stdout and "total" in r.stdout
+
+
+class FakeTranscriber:
+    device = "fake"
+
+    def __init__(self):
+        self.calls = 0
+
+    def transcribe(self, audio):
+        self.calls += 1
+        # every file: calm talk at 2-8 s, an excited keyword line at 12-16 s
+        return [
+            {"s": 2.0, "e": 8.0, "t": "เดินไปทางนี้", "w": [[2.0, 3.0, "เดิน"], [3.0, 8.0, "ไปทางนี้"]]},
+            {"s": 12.0, "e": 16.0, "t": "เฮ้ย ระวัง", "w": [[12.0, 13.0, "เฮ้ย"], [13.5, 16.0, "ระวัง"]]},
+        ]
+
+
+def test_transcript_words_and_keywords(project, tmp_path):
+    import shutil
+
+    from proeditorx.config import load_config
+    root = tmp_path / "p"
+    shutil.copytree(project, root, ignore=shutil.ignore_patterns("work"))
+    (root / "work").mkdir()
+    cfg = load_config(root / "config.yaml")
+    fake = FakeTranscriber()
+    timer = analyze("ep01", cfg, transcript=True, transcriber=fake)
+    assert fake.calls == 2
+    tr = json.loads((root / "work/ep01/transcript.json").read_text(encoding="utf-8"))
+    off1 = json.loads((root / "work/ep01/probe.json").read_text())["files"][1]["off"]
+    assert len(tr["segs"]) == 4 and tr["segs"][2]["f"] == 1
+    assert abs(tr["segs"][2]["s"] - (off1 + 2.0)) < 0.01
+    assert tr["segs"][0]["w"][0] == [2.0, 3.0, "เดิน"]
+    cands = json.loads((root / "work/ep01/candidates.json").read_text(encoding="utf-8"))["c"]
+    assert any("kw:เฮ้ย" in c["why"] and "เฮ้ย" in c["txt"] for c in cands)
+    # second run: everything cached, whisper not called again
+    timer = analyze("ep01", cfg, transcript=True, transcriber=fake)
+    assert fake.calls == 2
+    assert dict((n, note) for n, _, note in timer.rows)["transcript"] == "cached"
+
+
+def test_oom_halves_batch(monkeypatch):
+    from proeditorx.transcribe import Transcriber
+    t = Transcriber("large-v3", "th", device="cpu", batch_size=8)
+    tried = []
+
+    def fake_run(audio, bs):
+        tried.append(bs)
+        if bs > 2:
+            raise RuntimeError("CUDA failed with error out of memory")
+        return [{"s": 0, "e": 1, "t": "ok"}]
+
+    monkeypatch.setattr(t, "_load", lambda: None)
+    monkeypatch.setattr(t, "_run", fake_run)
+    assert t.transcribe(np.zeros(16000, np.float32))[0]["t"] == "ok"
+    assert tried == [8, 4, 2]

@@ -1,6 +1,7 @@
 """Merge transcript + signals into scored 20-90 s candidate segments (what Claude reads)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -90,6 +91,8 @@ def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
                 "f": f, "ls": s, "le": min(float(e), fi["dur"]), "off": fi["off"],
                 "pr": pk[s:e].mean(), "br": bu[s:e].sum() / L * 60, "gr": gp[s:e].mean(),
                 "sp": sp[s:e].mean(), "nb": int(bu[s:e].sum()), "kws": kws, "txt": text,
+                # talking speed: characters per second of actual speech (excited = fast)
+                "rt": len(re.sub(r"\s+", "", text)) / max(1.0, float(sp[s:e].sum())),
             })
     if not chunks:
         return {"ep": ep, "dur": 0, "keep": 0, "off": [], "c": []}
@@ -98,9 +101,9 @@ def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
         v = np.array([c[key] for c in chunks], dtype=float)
         return v / v.max() if v.max() > 0 else v
 
-    npr, nbr, ngr = norm("pr"), norm("br"), norm("gr")
-    for c, p, b, g in zip(chunks, npr, nbr, ngr):
-        base = 0.35 * p + 0.35 * b + 0.2 * c["sp"] + 0.1 * g
+    npr, nbr, ngr, nrt = norm("pr"), norm("br"), norm("gr"), norm("rt")
+    for c, p, b, g, r in zip(chunks, npr, nbr, ngr, nrt):
+        base = 0.3 * p + 0.3 * b + 0.15 * c["sp"] + 0.1 * g + 0.15 * r
         bonus = (a["keyword_bonus"] + 0.05 * min(len(c["kws"]) - 1, 2)) if c["kws"] else 0.0
         c["score"] = float(min(1.0, 0.75 * base + bonus))
         why = [f"kw:{k}" for k in c["kws"][:2]]
@@ -110,6 +113,8 @@ def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
             why.append("peaks")
         if g >= 0.5:
             why.append("game")
+        if r >= 0.7:
+            why.append("fast-talk")
         why.append("talk" if c["sp"] >= 0.5 else ("quiet" if c["sp"] < 0.1 else "some-talk"))
         c["why"] = why
 

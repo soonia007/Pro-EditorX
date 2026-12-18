@@ -23,7 +23,10 @@
 - [x] Real GPU: RTX 3070 Laptop 8 GB, 2.5 h file (1 track) -> total 1:39 (audio 9 s, whisper 1:29).
       4 h ~ 3 min: target (20 min) met
 - [x] Fix: batched whisper gave ~30 s segments (without_timestamps default) -> now real timestamps
-- [ ] Re-check segment count / Thai text quality after the timestamp fix: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
+- [x] Quality profile (8 GB GPU): large-v3 (not turbo), beam 5, word timestamps, Thai prompt,
+      VAD threshold 0.35, batch 8 with auto-halving on CUDA OOM; transcript cache keyed by model
+- [x] Scoring: speech from word spans, talking speed (fast-talk), stricter bursts on 1-track files
+- [ ] Measure large-v3 time on RTX 3070 (estimate 2.5 h -> ~6-8 min) and check Thai text quality: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
 - [ ] Tune thresholds/keywords on a real episode: 1-track 'mixed' file gave 1073 bursts / 2.5 h (too many)
 - [ ] Ask user to record OBS with separate tracks (1 all, 2 mic, 3 partner)
 - [ ] mlx-whisper has no VAD: check hallucinations on long silences (Mac)
