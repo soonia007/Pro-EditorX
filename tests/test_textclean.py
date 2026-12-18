@@ -46,3 +46,30 @@ def test_chunk_text_without_words_uses_midpoint():
     seg = {"ls": 8.0, "le": 14.0, "t": "ประโยคเดียว"}
     assert cand.chunk_text([seg], 0, 10) == ""
     assert cand.chunk_text([seg], 10, 20) == "ประโยคเดียว"
+
+
+def test_long_phrase_said_twice_collapses():
+    rep = "ว่าพวกมันต้องเก็บข้อตัว แล้วเขาต้องทำยังไงปลอดภัณฑ์"
+    out = clean_text(rep + rep + "ว่าพวกมันต้องเก็บข้อตัว แล้วเขาต้องทำยังไงเฮ้ย")
+    assert out.count("ว่าพวกมันต้องเก็บข้อตัว") <= 2 and out.endswith("เฮ้ย")
+    assert clean_text("ไปเอาปลากันเถอะ ไปลาปลากันเถอะ") == "ไปเอาปลากันเถอะ ไปลาปลากันเถอะ"
+
+
+def test_phrases_never_start_on_tone_mark_or_vowel():
+    from proeditorx.textclean import phrases
+    # "น่าจะ" split by Whisper into "น" + "่า" + "จะ", with a pause before the tone mark
+    ws = [[0.0, 0.4, "น"], [1.0, 1.2, "่า"], [1.2, 1.5, "จะ"], [2.5, 3.0, "ไป"]]
+    assert [p[2] for p in phrases(ws)] == ["น่าจะ", "ไป"]
+
+
+def test_chunk_text_cut_inside_syllable_keeps_it_whole():
+    # cut at 10 s falls between "น" and "่าจะ": the whole phrase goes to one side
+    seg = {"ls": 9.0, "le": 11.0, "t": "น่าจะ", "w": [[9.6, 9.9, "น"], [10.0, 10.3, "่า"], [10.3, 10.6, "จะ"]]}
+    a, b = cand.chunk_text([seg], 0, 10), cand.chunk_text([seg], 10, 20)
+    assert {a, b} == {"", "น่าจะ"}
+
+
+def test_chunk_text_spaces_between_segments():
+    s1 = {"ls": 0.0, "le": 2.0, "t": "ไปห้องถัดไป", "w": [[0.0, 2.0, "ไปห้องถัดไป"]]}
+    s2 = {"ls": 2.1, "le": 4.0, "t": "อันนี้คือห้องอะไรวะ", "w": [[2.1, 4.0, "อันนี้คือห้องอะไรวะ"]]}
+    assert cand.chunk_text([s1, s2], 0, 10) == "ไปห้องถัดไป อันนี้คือห้องอะไรวะ"

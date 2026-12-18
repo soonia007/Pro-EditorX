@@ -7,23 +7,23 @@ from pathlib import Path
 import numpy as np
 
 from .signals import runs
-from .textclean import clean_text
+from .textclean import TEXT_VERSION, clean_text, phrases
 
 
 def chunk_text(segs: list[dict], s: float, e: float) -> str:
-    """Text spoken inside [s, e). Each word (or word-less segment) goes to exactly one chunk,
-    by its midpoint, so neighbouring chunks never repeat the same sentence."""
+    """Text spoken inside [s, e). Each phrase (or word-less segment) goes to exactly one chunk,
+    by its midpoint, so neighbouring chunks never repeat or split a word."""
     parts: list[str] = []
     for x in segs:
         if x["le"] <= s or x["ls"] >= e:
             continue
         if x.get("w"):
-            ws = "".join(w[2] for w in x["w"] if s <= (w[0] + w[1]) / 2 < e)
+            ws = "".join(p[2] for p in phrases(x["w"]) if s <= (p[0] + p[1]) / 2 < e)
             if ws.strip():
-                parts.append(ws)
+                parts.append(ws.strip())
         elif s <= (x["ls"] + x["le"]) / 2 < e:
-            parts.append(" " + x["t"])
-    return clean_text("".join(parts))
+            parts.append(x["t"])
+    return clean_text(" ".join(parts))
 
 
 def load_keywords(path: Path) -> list[str]:
@@ -111,7 +111,7 @@ def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
                 "rt": len(re.sub(r"\s+", "", text)) / max(1.0, float(sp[s:e].sum())),
             })
     if not chunks:
-        return {"ep": ep, "dur": 0, "keep": 0, "off": [], "c": []}
+        return {"ep": ep, "v": TEXT_VERSION, "dur": 0, "keep": 0, "off": [], "c": []}
 
     def norm(key: str) -> np.ndarray:
         v = np.array([c[key] for c in chunks], dtype=float)
@@ -154,5 +154,5 @@ def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
         txt = c["txt"] if len(c["txt"]) <= tmax else c["txt"][: tmax - 1] + "…"
         out.append({"id": i, "s": round(c["off"] + c["ls"], 1), "e": round(c["off"] + c["le"], 1),
                     "f": c["f"], "score": round(c["score"], 2), "why": c["why"], "txt": txt})
-    return {"ep": ep, "dur": round(runtime, 1), "keep": round(kept / runtime, 2) if runtime else 0,
+    return {"ep": ep, "v": TEXT_VERSION, "dur": round(runtime, 1), "keep": round(kept / runtime, 2) if runtime else 0,
             "off": [round(fi["off"], 1) for fi in files], "c": out}

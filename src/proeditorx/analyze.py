@@ -11,6 +11,7 @@ from pathlib import Path
 from . import candidates as cand
 from . import media
 from .signals import file_signals, speech_fraction
+from .textclean import TEXT_VERSION
 from .timing import StepTimer
 
 log = logging.getLogger("proeditorx")
@@ -91,7 +92,8 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
     with timer.step("transcript") as st:
         if not transcript:
             st["note"] = "skipped (--no-transcript)" + (", using existing" if tr_p.exists() else "")
-        elif not force and _fresh(tr_p, *parts) and all(p.exists() for p in parts):
+        elif (not force and _fresh(tr_p, *parts) and all(p.exists() for p in parts)
+              and _load(tr_p).get("v") == TEXT_VERSION):
             st["note"] = "cached"
         else:
             done = 0
@@ -118,7 +120,7 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
                             seg["w"] = x["w"]
                         merged.append(seg)
             dev = getattr(transcriber, "device", "cached")
-            _dump(tr_p, {"model": cfg["whisper_model"], "lang": cfg["language"], "device": dev,
+            _dump(tr_p, {"v": TEXT_VERSION, "model": cfg["whisper_model"], "lang": cfg["language"], "device": dev,
                          "segs": merged})
             nw = sum(len(x.get("w", [])) for x in merged)
             st["note"] = (f"{len(merged)} segments ({dropped} dropped as noise), {nw} words, "
@@ -153,7 +155,7 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
     cand_p = work / "candidates.json"
     kw_p = paths["presets"] / a["keywords_file"]
     with timer.step("candidates") as st:
-        if not force and _fresh(cand_p, sig_p, tr_p, kw_p):
+        if not force and _fresh(cand_p, sig_p, tr_p, kw_p) and _load(cand_p).get("v") == TEXT_VERSION:
             st["note"] = "cached"
         else:
             res = cand.build(ep, [{"off": f["off"], "dur": f["dur"]} for f in files], sig, segs,

@@ -32,7 +32,10 @@
       หัวเราะ 555"), repetition loops ("ความความ…", "โทษ โทษ…"), same sentence in 2 chunks.
       Fixed: no prompt (old one ignored), repetition_penalty 1.1, drop segments by Whisper's
       no_speech/logprob/compression rules, collapse loops (textclean.py), chunk text by word midpoint
-- [ ] Re-check ep01 text after the fixes
+- [x] Re-check ep01: prompt leak + loops gone, words clearly better (user: OK-ish)
+- [x] Fix: Thai syllables cut at chunk edges (group sub-word tokens into phrases, never start
+      on a vowel/tone mark), spaces between segments, collapse a long phrase said twice in a row.
+      TEXT_VERSION in transcript/candidates: rule changes rebuild without re-transcribing
 - [ ] Option: Thai fine-tuned Whisper (e.g. Thonburian) converted to CTranslate2 for better accuracy: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
 - [ ] Tune thresholds/keywords on a real episode: 1-track 'mixed' file gave 1073 bursts / 2.5 h (too many)
 - [ ] Ask user to record OBS with separate tracks (1 all, 2 mic, 3 partner)

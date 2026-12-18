@@ -7,15 +7,42 @@ import re
 # transcript during laughs/noise, so it is ignored if still present in config.yaml.
 OLD_DEFAULT_PROMPT = "เกมมิ่งไทย สองคนเล่นเกมด้วยกัน คุยกันเป็นกันเอง หัวเราะ 555"
 
-_CHAR_RUN = re.compile(r"(.)\1{3,}")                  # อ๋อออออ / 5555555 -> 3 chars
-_PHRASE_RUN = re.compile(r"(\S.{1,24}?)(?:\s*\1){2,}")  # ความความความ / โทษ โทษ โทษ -> 2x
+# Bump when cleaning rules change: cached transcript/candidates are rebuilt (no re-transcription).
+TEXT_VERSION = 2
+
+_CHAR_RUN = re.compile(r"(.)\1{3,}")                    # อ๋อออออ / 5555555 -> 3 chars
+_SHORT_RUN = re.compile(r"(\S.{1,6}?)(?:\s*\1){2,}")      # ความความความ / โทษ โทษ โทษ -> 2x
+_LONG_RUN = re.compile(r"(\S.{7,80}?)(?:\s*\1)+")         # a whole phrase said twice in a row -> 1x
 _SPACES = re.compile(r"\s+")
+
+# Thai characters that cannot start a syllable (vowels/tone marks that attach to the previous one)
+THAI_NO_START = set("\u0e30\u0e31\u0e32\u0e33\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e45"
+                    "\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e")
 
 
 def clean_text(t: str) -> str:
     t = _CHAR_RUN.sub(r"\1\1\1", t)
-    t = _PHRASE_RUN.sub(r"\1 \1", t)
+    t = _SHORT_RUN.sub(r"\1 \1", t)
+    t = _LONG_RUN.sub(r"\1", t)
     return _SPACES.sub(" ", t).strip()
+
+
+def phrases(words: list[list], gap: float = 0.3) -> list[list]:
+    """Join Whisper's sub-word tokens into phrases [start, end, text].
+
+    Thai has no spaces, so faster-whisper returns pieces smaller than a syllable. A new
+    phrase starts only at a space or a pause > gap, never on a vowel/tone mark."""
+    out: list[list] = []
+    for w in words:
+        txt = w[2]
+        first = txt[:1]
+        new = (not out or first.isspace() or (w[0] - out[-1][1] > gap)) and first not in THAI_NO_START
+        if new:
+            out.append([w[0], w[1], txt])
+        else:
+            out[-1][1] = w[1]
+            out[-1][2] += txt
+    return out
 
 
 def clean_words(words: list[list]) -> list[list]:
