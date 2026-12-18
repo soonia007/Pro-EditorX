@@ -110,10 +110,10 @@ def test_full_flow_manual(ui):
     m = c.post("/api/episodes/ep01/manual", json={"answer_file": "1_pass_a_answer.txt",
                                                   "text": "```json\n" + json.dumps({"items": items}) + "\n```"}).json()
     assert m["step"] == 2 and not m["is_fix"]
-    segs = [{"id": cands[-1]["id"], "s": cands[-1]["s"], "e": cands[-1]["s"] + 8, "role": "hook_cold_open",
-             "reason": "x"}] + [{"id": x["id"], "s": x["s"], "e": x["e"], "role": "build", "reason": "y"}
-                                for x in cands]
-    story = {"title_th": "ทดสอบ", "summary_th": "สรุป", "segments": segs}
+    segs = [{"id": cands[-1]["id"], "beat": "hook", "marker_color": "red", "note_th": "x", "hook_cold_open": True}] + \
+        [{"id": x["id"], "beat": "tension", "marker_color": "yellow", "note_th": "y", "hook_cold_open": False} for x in cands]
+    story = {"episode_title_th": "ทดสอบ", "thumbnail_idea_th": "ปก", "chapters": [{"t": "00:00", "title_th": "เริ่ม"}],
+             "segments": segs}
     m = c.post("/api/episodes/ep01/manual", json={"answer_file": m["answer_file"], "text": json.dumps(story)}).json()
     assert m == {"done": True}
     d = c.get("/api/episodes/ep01").json()
@@ -128,7 +128,7 @@ def test_full_flow_manual(ui):
     fx = (root / "output/ep01.fcpxml").read_text(encoding="utf-8")
     assert fx.count("<asset-clip") == n - 1
     d = c.get("/api/episodes/ep01").json()
-    assert d["exported"] and len(d["outputs"]) == 2
+    assert d["exported"] and len(d["outputs"]) == 4
     # reset the Claude Pro flow: back to step 1, old edit removed
     m = c.post("/api/episodes/ep01/manual", json={"reset": True}).json()
     assert m["step"] == 1 and not (root / "work/ep01/edit.json").exists()

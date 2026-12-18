@@ -215,23 +215,20 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
         warn.append("ไม่มี cold open (hook_cold_open) จาก Claude")
 
     def merge(segs: list[dict]) -> list[dict]:
-        segs = sorted(segs, key=lambda x: x["s"])
+        """Chronological; where two scenes of the same file overlap (handles), the later one starts
+        where the earlier ends: a seamless cut, and each scene keeps its own beat and marker."""
         out: list[dict] = []
-        for sg in segs:
+        for sg in sorted((dict(x) for x in segs), key=lambda x: x["s"]):
             if out and sg["f"] == out[-1]["f"] and sg["s"] < out[-1]["e"]:
-                prev = out[-1]
-                prev["e"] = max(prev["e"], sg["e"])
-                prev["cand"] = prev["cand"] if isinstance(prev["cand"], list) else [prev["cand"]]
-                prev["cand"].append(sg["cand"])
-                prev["keep"] = max(prev["keep"], sg["keep"])
-                continue
-            out.append(dict(sg))
+                if sg["e"] <= out[-1]["e"] + 0.5:          # fully inside the previous scene
+                    continue
+                sg["s"] = out[-1]["e"]
+            out.append(sg)
         return out
 
     def total(segs: list[dict]) -> float:
-        return sum(x["e"] - x["s"] for x in segs) + sum(x["e"] - x["s"] for x in hooks)
+        return sum(x["e"] - x["s"] for x in merge(segs)) + sum(x["e"] - x["s"] for x in hooks)
 
-    body = merge(body)
     lo_s, hi_s = tmin * 60, tmax * 60
     # too long: drop the weakest body segments (never the intro/outro if avoidable)
     while total(body) > hi_s and len(body) > 1:
@@ -252,14 +249,14 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
         x = finish({"id": r["id"], "role": r.get("beat", "filler"), "beat": r.get("beat", "filler"),
                     "reason": "โปรแกรมเติมให้ครบความยาว"})
         if x:
-            body = merge(body + [x])
+            body.append(x)
             warn.append(f"เติมช่วง {r['id']} ให้ครบ {tmin:g} นาที")
     t = total(body)
     if t < lo_s:
         warn.append(f"รวม {t / 60:.1f} นาที สั้นกว่า {tmin:g} นาที: ช่วงดีๆ มีไม่พอ")
     if t > hi_s:
         warn.append(f"รวม {t / 60:.1f} นาที ยาวกว่า {tmax:g} นาที")
-    final = hooks[:1] + body
+    final = hooks[:1] + merge(body)
     warn += structure_warnings(final)
     return final, warn
 

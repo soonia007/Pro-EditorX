@@ -14,7 +14,7 @@ File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve A
    peaks/bursts/silence -> prefilter -> work/<ep>/candidates.json
    Code: src/proeditorx/{media,transcribe,signals,candidates,analyze}.py
 2. Select (Claude Pro chat by default, select_mode: manual; or Claude API): candidates.json -> edit.json
-3. Export: edit.json -> output/<ep>.fcpxml + output/<ep>.srt
+3. Export: edit.json -> output/<ep>.fcpxml + .srt + _markers.edl (coloured) + _youtube.txt
 4. UI: `proeditorx ui` (src/proeditorx/ui/): the user does everything from the browser
 
 ## Folders
@@ -43,6 +43,8 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - Select: Pass A rates chunks with claude_model_fast; ONE claude_model_smart call per episode
   builds the story. Code (not Claude) enforces timing rules.
 - Show cost estimate in THB (thb_per_usd) for API steps.
+- prompts/select_chunk.md and select_story.md are the user's own text: keep them verbatim;
+  schemas (SCHEMA_A/B, BEATS) in select.py must match their output formats.
 
 ## Commands
 - `pip install -e ".[dev,cuda]"` (Win/NVIDIA) or `".[dev,mac]"` (Mac), then `proeditorx doctor`

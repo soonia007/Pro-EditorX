@@ -72,7 +72,7 @@ def test_fcpxml(proj):
         for k in ("offset", "start", "duration"):
             assert (T(c.get(k)) * 10).denominator == 1
         at += T(c.get("duration"))
-        assert c.find("marker") is not None
+        assert c.find("marker") is None          # markers are in the coloured EDL instead
     seq = tree.find(".//sequence")
     assert T(seq.get("duration")) == at
     assert T(clips[0].get("start")) == Fraction(5)        # 5.03 s snapped to frame 50
@@ -170,3 +170,25 @@ def test_srt_thai_lines(proj):
     s, e = blocks[2].split("\n")[1].split(" --> ")
     to = lambda t: int(t[6:8]) + int(t[9:12]) / 1000 + 60 * int(t[3:5])
     assert to(e) - to(s) <= 6.0
+
+
+def test_markers_edl_and_youtube(proj):
+    root, cfg = proj
+    edit_p = root / "work/ep02/edit.json"
+    edit = json.loads(edit_p.read_text())
+    edit["segments"][0].update(beat="hook", marker_color="red")
+    edit["segments"][1].update(beat="goal", marker_color="blue")
+    edit["segments"][2].update(beat="peak", marker_color="purple")
+    edit["thumbnail_idea_th"] = "หน้าตกใจ"
+    edit["chapters"] = [{"i": 1, "title_th": "Cold open"}, {"i": 3, "title_th": "ชนะ"}]
+    edit_p.write_text(json.dumps(edit, ensure_ascii=False))
+    _, info = ex.export("ep02", cfg, force=True)
+    edl = info["markers"].read_text(encoding="utf-8").splitlines()
+    assert edl[0].startswith("TITLE:") and edl[1] == "FCM: NON-DROP FRAME"
+    events = [x for x in edl if x[:3].isdigit()]
+    notes = [x for x in edl if x.startswith(" |C:")]
+    assert [n.split()[0] for n in notes] == ["|C:ResolveColorRed", "|C:ResolveColorBlue", "|C:ResolveColorPurple"]
+    assert events[1].split()[4] == "00:00:03:00"           # scene 2 starts at 3 s on the timeline (10 fps)
+    assert "|D:1" in notes[0] and "|M:01 hook" in notes[0]
+    yt = info["youtube"].read_text(encoding="utf-8-sig")
+    assert "หน้าตกใจ" in yt and "00:00 Cold open" in yt and "00:10 ชนะ" in yt   # scene 3 at 3 + 7.5 = 10.5 s

@@ -53,6 +53,14 @@ def proj(tmp_path):
     return tmp_path
 
 
+def story(items, title="ตอนที่ 1", chapters=None):
+    """A step-2 answer in the format of prompts/select_story.md. items: (id, beat, hook?)"""
+    return {"episode_title_th": title, "thumbnail_idea_th": "หน้าตกใจ + ฉลามยักษ์",
+            "chapters": chapters if chapters is not None else [{"t": "00:00", "title_th": "เริ่ม"}],
+            "segments": [{"id": i, "beat": b, "marker_color": "x", "note_th": "เหตุผล", "hook_cold_open": h}
+                         for i, b, h in items]}
+
+
 def resp(data, model, stop="end_turn", inp=1000, out=200, cw=0, cr=0):
     text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
     return NS(content=[NS(type="thinking", thinking=""), NS(type="text", text=text)], stop_reason=stop,
@@ -93,10 +101,11 @@ class FakeClient:
     def _story(self, user):
         if self.story:
             return self.story
-        segs = [{"id": 31, "s": 1890.0, "e": 1940.0, "role": "hook_cold_open", "reason": "teaser"}]
-        for i in range(1, 40, 3):
-            segs.append({"id": i, "s": 30.0 + i * 60, "e": 30.0 + i * 60 + 59, "role": "build", "reason": "ok"})
-        return {"title_th": "ตอนที่ 1", "summary_th": "สรุป", "segments": segs}
+        body = list(range(1, 40, 3))                     # 13 scenes
+        beats = ["goal"] + ["tension", "funny"] * 4 + ["peak", "tension", "funny", "ending"]
+        return story([(31, "hook", True)] + [(i, b, False) for i, b in zip(body, beats)],
+                     chapters=[{"t": "00:00", "title_th": "Cold open"}, {"t": "00:30", "title_th": "ยานตก"},
+                               {"t": "06:00", "title_th": "ฉลามมา"}])
 
     def _create_b(self, **kw):
         raise AssertionError("Pass B must stream")
@@ -134,7 +143,7 @@ def test_select_end_to_end(proj):
         assert kw["output_config"]["format"]["type"] == "json_schema"
     assert a_calls[0]["model"] == "claude-haiku-5-5" and "fallbacks" not in a_calls[0]
     assert b_calls[0]["model"] == "claude-opus-5-5" and b_calls[0]["fallbacks"] == "default"
-    assert "{target_min}" not in b_calls[0]["system"][0]["text"] and "8-12" in b_calls[0]["system"][0]["text"]
+    assert "{target_min}" not in b_calls[0]["system"][0]["text"] and "8–12 minutes" in b_calls[0]["system"][0]["text"]
     # Pass B input: txt only for keep >= 5 (id 3 has keep 3)
     user_b = b_calls[0]["messages"][0]["content"]
     clips = user_b.split("clips:")[1]
@@ -191,29 +200,26 @@ def test_invalid_twice_fails_and_logs_cost(proj):
 
 def test_bad_ids_rejected(proj):
     cfg = load_config(proj / "config.yaml")
-    story = {"title_th": "x", "summary_th": "y",
-             "segments": [{"id": 999, "s": 0, "e": 10, "role": "build", "reason": "?"}]}
     with pytest.raises(SelectError, match="unknown id"):
-        sel.select("ep01", cfg, client=FakeClient(story=story))
+        sel.select("ep01", cfg, client=FakeClient(story=story([(999, "peak", False)])))
+    two_hooks = story([(1, "hook", True), (2, "hook", True), (3, "peak", False)])
+    with pytest.raises(SelectError, match="hook_cold_open"):
+        sel.select("ep01", cfg, client=FakeClient(story=two_hooks), force=True)
 
 
 def test_postcheck_trims_to_target(proj):
     cfg = load_config(proj / "config.yaml")
-    segs = [{"id": i, "s": 30.0 + i * 60, "e": 85.0 + i * 60, "role": "build", "reason": ""} for i in range(40)]
-    story = {"title_th": "x", "summary_th": "y", "segments": segs}
-    _, edit = sel.select("ep01", cfg, client=FakeClient(story=story))
+    _, edit = sel.select("ep01", cfg, client=FakeClient(story=story([(i, "tension", False) for i in range(40)])))
     assert edit["total_sec"] <= 12 * 60
-    assert any("dropped" in w for w in edit["warnings"])
-    assert any("hook" in w for w in edit["warnings"])
+    assert any("ตัดช่วง" in w for w in edit["warnings"])
+    assert any("cold open" in w for w in edit["warnings"])
 
 
 def test_postcheck_fills_short(proj):
     cfg = load_config(proj / "config.yaml")
-    story = {"title_th": "x", "summary_th": "y",
-             "segments": [{"id": 1, "s": 90.0, "e": 145.0, "role": "intro", "reason": ""}]}
-    _, edit = sel.select("ep01", cfg, client=FakeClient(story=story))
+    _, edit = sel.select("ep01", cfg, client=FakeClient(story=story([(1, "goal", False)])))
     assert edit["total_sec"] >= 8 * 60
-    assert any("added" in w for w in edit["warnings"])
+    assert any("เติมช่วง" in w for w in edit["warnings"])
 
 
 def test_snap():
@@ -244,11 +250,13 @@ def test_select_without_candidates(tmp_path):
 
 def test_unsnappable_cut_warns(proj):
     cfg = load_config(proj / "config.yaml")
-    story = {"title_th": "x", "summary_th": "y",
-             "segments": [{"id": i, "s": 30.0 + i * 60, "e": 30.0 + i * 60 + 55, "role": "build", "reason": ""}
-                          for i in range(0, 40, 4)]}
-    _, edit = sel.select("ep01", cfg, client=FakeClient(story=story))
-    assert any("not near a pause" in w for w in edit["warnings"])
+    cp = proj / "work/ep01/candidates.json"
+    doc = json.loads(cp.read_text())
+    for c in doc["c"]:
+        c["e"] = c["s"] + 55            # ends 4.5 s from any pause
+    cp.write_text(json.dumps(doc, ensure_ascii=False))
+    _, edit = sel.select("ep01", cfg, client=FakeClient(story=story([(i, "tension", False) for i in range(0, 40, 4)])))
+    assert any("ไม่ตรงช่วงหยุดพูด" in w for w in edit["warnings"])
 
 
 # ---------------------------------------------------------------- manual (Claude Pro chat, copy-paste)
@@ -284,7 +292,7 @@ def test_manual_flow(proj, monkeypatch):
     with pytest.raises(ManualStep, match="Step 2"):
         sel.select("ep01", cfg, manual=True)
     pb = (md / "2_pass_b_prompt.txt").read_text(encoding="utf-8")
-    assert "8-12 minutes" in pb and "hook_cold_open" in pb
+    assert "8–12 minutes" in pb and "hook_cold_open" in pb
     (md / "2_pass_b_answer.txt").write_text(json.dumps(FakeClient()._story("")), encoding="utf-8")
     _, edit = sel.select("ep01", cfg, manual=True)
     assert edit["segments"][0]["role"] == "hook_cold_open" and 8 * 60 <= edit["total_sec"] <= 12 * 60
@@ -292,7 +300,7 @@ def test_manual_flow(proj, monkeypatch):
     # a new target writes a new step-2 prompt; the old answer no longer counts
     with pytest.raises(ManualStep, match="Step 2"):
         sel.select("ep01", cfg, manual=True, target=35)
-    assert "32.5-37.5 minutes" in (md / "2_pass_b_prompt.txt").read_text(encoding="utf-8")
+    assert "32.5–37.5 minutes" in (md / "2_pass_b_prompt.txt").read_text(encoding="utf-8")
 
 
 def test_manual_cli(proj):
@@ -325,7 +333,7 @@ def test_manual_wrong_step_answer(proj):
     assert "ขั้น 1" in m.value.error_th and m.value.files[0].name == "2_pass_b_prompt.txt"
     assert not (md / "fix_2_pass_b_answer.txt").exists()
     # a real mistake still gets a Thai reason and a fix message
-    (md / "2_pass_b_answer.txt").write_text('{"title_th": "x", "summary_th": "y", "segments": [', encoding="utf-8")
+    (md / "2_pass_b_answer.txt").write_text('{"episode_title_th": "x", "segments": [', encoding="utf-8")
     with pytest.raises(ManualStep) as m:
         sel.select("ep01", cfg, manual=True)
     assert "JSON" in m.value.error_th and m.value.files[0].name == "fix_2_pass_b_answer.txt"
@@ -392,3 +400,40 @@ def test_beats_match_the_prompt():
     text = (REPO / "prompts/select_chunk.md").read_text(encoding="utf-8")
     line = next(x for x in text.splitlines() if x.startswith("beat ="))
     assert [b.strip() for b in line.split("=", 1)[1].split("|")] == sel.BEATS
+
+
+def test_story_prompt_rules_in_code(proj):
+    """Colours follow the beat; chapters land on real scene starts; structure warnings in Thai."""
+    cfg = load_config(proj / "config.yaml")
+    _, edit = sel.select("ep01", cfg, client=FakeClient())
+    segs = edit["segments"]
+    assert segs[0]["role"] == "hook_cold_open" and segs[0]["marker_color"] == "red"
+    assert segs[0]["e"] - segs[0]["s"] <= 30.0 + 0.01
+    for x in segs[1:]:
+        assert x["marker_color"] == sel.MARKER_COLOR[x["beat"]]          # "x" from the model is ignored
+    assert edit["thumbnail_idea_th"] and edit["title_th"] == "ตอนที่ 1"
+    ch = edit["chapters_t"]
+    assert ch[0]["t"] == "00:00" and [c["title_th"] for c in ch][:2] == ["Cold open", "ยานตก"]
+    starts, t = [], 0.0
+    for x in segs:
+        starts.append(round(t, 1))
+        t += x["e"] - x["s"]
+    assert all(c["sec"] in starts for c in ch)
+    # turning a chapter's scene off moves the chapter to the next scene
+    second = edit["chapters"][1]["i"]
+    for x in edit["segments"]:
+        if x["i"] == second:
+            x["skip"] = True
+    assert sel.chapter_times(edit)[1]["title_th"] == "ยานตก"
+
+
+def test_structure_warnings():
+    def sg(beat, dur, role=None):
+        return {"beat": beat, "role": role or beat, "s": 0, "e": dur, "keep": 7, "score": 0.5}
+    w = sel.structure_warnings([sg("hook", 40, "hook_cold_open"), sg("filler", 200), sg("filler", 100), sg("peak", 20)])
+    text = " ".join(w)
+    assert "cold open ยาวเกิน" in text and "goal" in text and "เรียบๆ ติดกัน" in text
+    assert "peak หลักอยู่ที่" in text and "นานกว่า 3 นาที" in text
+    good = [sg("hook", 25, "hook_cold_open"), sg("goal", 60), sg("tension", 120), sg("funny", 120),
+            sg("tension", 120), sg("peak", 100), sg("ending", 60)]
+    assert sel.structure_warnings(good) == []

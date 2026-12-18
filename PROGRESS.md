@@ -81,8 +81,16 @@
       breaks inside a Thai word (only at a space or a pause > 1.2 s; a leading vowel เแโใไ always
       joins the next piece), lines capped at 6 s (2.5 s for very short text), lone letters dropped;
       fixed IndexError when a scene starts mid-word
-- [ ] Verify import in DaVinci Resolve free (File > Import > Timeline) on ep01: media links,
-      cut points, audio tracks (1-track mixed + OBS 3-track), subtitle sync
+- [x] Pass B uses the user's story prompt (prompts/select_story.md, verbatim) and its output:
+      episode_title_th, thumbnail_idea_th, chapters, segments{id, beat, marker_color, note_th,
+      hook_cold_open}. Code: cold open <= 30 s, marker colour from the beat (hook red, goal blue,
+      tension yellow, peak purple, funny green, ending cyan), overlapping scenes trimmed (not merged,
+      each keeps its marker), Thai structure warnings (goal in 2 min, peak at 70-85%, no two calm
+      scenes in a row, something every 3 min)
+- [x] Export adds <ep>_markers.edl (coloured timeline markers) and <ep>_youtube.txt (title,
+      thumbnail idea, chapters re-timed to the real cut, >= 10 s apart, first at 00:00)
+- [ ] Verify in DaVinci Resolve free on ep 01: timeline import + media links, cut points, audio
+      tracks (1-track mixed + OBS 3-track), subtitle sync, Timeline Markers from EDL colours
 
 ## Phase 4 — UI — `proeditorx ui` (or double-click ProEditorX.bat / ProEditorX.command)
 - [x] FastAPI + one plain HTML/JS page (src/proeditorx/ui/), Thai labels, localhost only

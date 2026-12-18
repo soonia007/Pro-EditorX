@@ -299,8 +299,11 @@ const ic = (n, cls = "") => `<svg class="i ${cls}"><use href="#i-${n}"/></svg>`;
 const BUILD = "__BUILD__";
 let clipsOpen = false, clipFilter = "all";
 let cur = null, epData = null, job = null, jobNext = 0, poll = null, settings = null, dockOpen = false, eps = [];
-const ROLE = {hook_cold_open: ["#d946ef", "ทีเซอร์เปิด"], intro: ["#3b82f6", "เปิดเรื่อง"], build: ["#64748b", "ดำเนินเรื่อง"],
-              peak: ["#f97316", "ไฮไลต์"], resolution: ["#14b8a6", "คลี่คลาย"], outro: ["#8b5cf6", "ปิดท้าย"]};
+const ROLE = {hook_cold_open: ["#ef4444", "Cold open"], hook: ["#ef4444", "hook"], goal: ["#3b82f6", "goal · เป้าหมาย"],
+              tension: ["#eab308", "tension · ลุ้น"], peak: ["#a855f7", "peak · ไฮไลต์"], funny: ["#22c55e", "funny · ฮา"],
+              ending: ["#06b6d4", "ending · ปิดท้าย"], filler: ["#64748b", "filler"],
+              intro: ["#3b82f6", "เปิดเรื่อง"], build: ["#eab308", "ดำเนินเรื่อง"], resolution: ["#06b6d4", "คลี่คลาย"], outro: ["#06b6d4", "ปิดท้าย"]};
+const roleOf = s => s.role === "hook_cold_open" ? "hook_cold_open" : (ROLE[s.beat] ? s.beat : s.role);
 const JOBNAME = {analyze: "วิเคราะห์", select: "เลือกฉาก", export: "Export", run: "ทำทั้งหมด"};
 
 async function api(path, opt = {}) {
@@ -413,7 +416,8 @@ function render() {
   <div class="hero">
     <div class="grow"><div class="kicker"><span class="pill">${esc(e.name)}</span><span>เป้าหมาย ${e.target[0]}–${e.target[1]} นาที</span>
       <span>·</span><span>เลือกฉากด้วย ${modeTxt}</span><a href="#" onclick="openSettings();return false">เปลี่ยน</a></div>
-      <h1>${esc(ed ? ed.title_th : e.name)}</h1>${ed ? `<div class="mut small" style="margin-top:6px;max-width:720px">${esc(ed.summary_th)}</div>` : ""}</div>
+      <h1>${esc(ed ? ed.title_th : e.name)}</h1>${ed && (ed.thumbnail_idea_th || ed.summary_th) ? `<div class="mut small" style="margin-top:6px;max-width:760px">${ed.thumbnail_idea_th
+        ? "🖼️ ไอเดียภาพปก: " + esc(ed.thumbnail_idea_th) : esc(ed.summary_th)}</div>` : ""}</div>
     <button class="btn pri lg" ${running || !e.files ? "disabled" : ""} onclick="runAll()">${ic("play")} ทำทั้งหมด</button>
   </div>
 
@@ -477,10 +481,12 @@ function render() {
       ${ed ? `<span class="pill ${inRange ? "ok" : "warn"}"><span class="d"></span><span id="tot">${(onSec / 60).toFixed(1)}</span> นาที · ${segs.filter(s => !s.skip).length}/${segs.length} ฉาก</span>` : ""}</div>
     <div class="card-b">${ed ? `
       <div class="compo">${segs.map(s => `<div title="${esc(s.i + ". " + s.title_th + " (" + fmt(s.e - s.s) + ")")}" onclick="document.getElementById('sg${s.i}').scrollIntoView({behavior:'smooth',block:'center'})"
-        style="flex:${(s.e - s.s).toFixed(1)};background:${(ROLE[s.role] || ["#64748b"])[0]};opacity:${s.skip ? .18 : 1}"></div>`).join("")}</div>
-      <div class="legend">${Object.entries(ROLE).filter(([k]) => segs.some(s => s.role === k)).map(([k, v]) => `<span><i style="background:${v[0]}"></i>${v[1]}</span>`).join("")}</div>
+        style="flex:${(s.e - s.s).toFixed(1)};background:${(ROLE[roleOf(s)] || ["#64748b"])[0]};opacity:${s.skip ? .18 : 1}"></div>`).join("")}</div>
+      <div class="legend">${Object.entries(ROLE).filter(([k]) => segs.some(s => roleOf(s) === k)).map(([k, v]) => `<span><i style="background:${v[0]}"></i>${v[1]}</span>`).join("")}</div>
       ${ed.warnings.length ? `<details><summary>${ic("alert", "sm")} ข้อสังเกต ${ed.warnings.length} ข้อ</summary><div class="callout warn" style="display:block">${ed.warnings.map(esc).join("<br>")}</div></details>` : ""}
-      <div class="segs">${segs.map(s => { const r = ROLE[s.role] || ["#64748b", s.role]; return `
+      ${(ed.chapters_t || []).length ? `<details open><summary>Chapters สำหรับ YouTube (${ed.chapters_t.length}) · เวลาตามการตัดจริง</summary>
+        <div class="files mono" style="padding:8px 14px;font-size:12.5px;line-height:1.8">${ed.chapters_t.map(c => `<div><span class="mut">${esc(c.t)}</span> ${esc(c.title_th)}</div>`).join("")}</div></details>` : ""}
+      <div class="segs">${segs.map(s => { const r = ROLE[roleOf(s)] || ["#64748b", s.role]; return `
         <div class="seg ${s.skip ? "off" : ""}" id="sg${s.i}">
           <label class="sw"><input type="checkbox" ${s.skip ? "" : "checked"} onchange="toggleSeg(${s.i}, !this.checked)"><span></span></label>
           <span class="no">${String(s.i).padStart(2, "0")}</span>
@@ -492,15 +498,17 @@ function render() {
 
   <div class="card ${cls(4)}" id="c4">
     <div class="card-h"><div class="ic">${ss.done[4] ? ic("check") : ic("export")}</div>
-      <div class="grow"><h2>Export ไป DaVinci Resolve</h2><p>ได้ไทม์ไลน์ .fcpxml + ซับ .srt · ไม่ render วิดีโอใหม่</p></div>
+      <div class="grow"><h2>Export ไป DaVinci Resolve</h2><p>ไทม์ไลน์ .fcpxml + ซับ .srt + marker สี + ข้อความ YouTube · ไม่ render วิดีโอใหม่</p></div>
       <button class="btn ghost" onclick="openFolder('output')">${ic("folder", "sm")} เปิดโฟลเดอร์</button>
       <button class="btn ${e.selected && !e.exported ? "pri" : ""}" ${running || !e.selected ? "disabled" : ""} onclick="startJob('export')">${ic("export", "sm")} ${e.exported ? "Export ใหม่" : "Export"}</button></div>
     <div class="card-b">${e.outputs.length ? `
       <div class="files">${e.outputs.map(p => `<div class="file" style="grid-template-columns:28px 1fr"><span class="ic">${ic("check", "sm")}</span><span class="mono">${esc(p)}</span></div>`).join("")}</div>
-      <div class="guide" style="grid-template-columns:repeat(3,1fr)">
-        <div class="g"><b><span class="k">1</span>เปิด DaVinci</b>File › Import › Timeline… เลือกไฟล์ .fcpxml</div>
-        <div class="g"><b><span class="k">2</span>ใส่ซับ</b>File › Import › Subtitle… เลือก .srt แล้วลากวางต้นไทม์ไลน์</div>
-        <div class="g"><b><span class="k">3</span>อย่าย้ายวิดีโอ</b>ไทม์ไลน์ลิงก์ไปที่ไฟล์ใน inbox โดยตรง</div></div>`
+      <div class="guide">
+        <div class="g"><b><span class="k">1</span>ไทม์ไลน์</b>File › Import › Timeline… เลือก <b>.fcpxml</b></div>
+        <div class="g"><b><span class="k">2</span>ซับ</b>File › Import › Subtitle… เลือก <b>.srt</b> แล้วลากวางต้นไทม์ไลน์</div>
+        <div class="g"><b><span class="k">3</span>Marker สี</b>คลิกขวาไทม์ไลน์ใน Media Pool › Timelines › Import › Timeline Markers from EDL… เลือก <b>_markers.edl</b></div>
+        <div class="g"><b><span class="k">4</span>YouTube</b>ชื่อตอน, ไอเดียภาพปก, chapters อยู่ใน <b>_youtube.txt</b></div></div>
+      <div class="small dim">วิดีโอต้องอยู่ที่เดิมใน inbox (ไทม์ไลน์ลิงก์ไปที่ไฟล์โดยตรง ไม่มีการ render ใหม่)</div>`
       : `<div class="small mut">ยังไม่ได้ export</div>`}</div></div>`;
   wireDrop();
   if (clipsOpen && e.analyzed) loadClips();
@@ -604,7 +612,7 @@ async function loadManual(state) {
   if (state.done) { loadEp(cur); return; }
   const st = state.step;
   const lead = {1: ['{"items"', "ให้คะแนนทุกช่วง", "Claude ให้คะแนน 0–10 กับทุกช่วงที่น่าสนใจ"],
-                2: ['{"title_th"', "เรียงฉากเป็นตอน", "Claude เลือกและเรียงฉากเป็นตอนยาว " + epData.target[0] + "–" + epData.target[1] + " นาที"]};
+                2: ['{"episode_title_th"', "เรียงฉากเป็นตอน", "Claude เลือกและเรียงฉากเป็นตอนยาว " + epData.target[0] + "–" + epData.target[1] + " นาที"]};
   const active = n => `
     ${state.error && !state.is_fix ? `<div class="callout bad">${ic("alert", "sm")}<div><b>ยังรับคำตอบนี้ไม่ได้</b><br>${esc(state.error)}</div></div>` : ""}
     ${state.is_fix ? `<div class="callout warn">${ic("alert", "sm")}<div><b>คำตอบยังไม่ถูกต้อง</b>${state.error ? ": " + esc(state.error) : ""}<br>
