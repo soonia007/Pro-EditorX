@@ -57,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "select": {
         "pass_a_chunks": 10,
+        "manual_batch": 50,
         "max_parallel": 5,
         "min_keep": 5,
         "effort_fast": "medium",

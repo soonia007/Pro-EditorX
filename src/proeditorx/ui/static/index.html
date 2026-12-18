@@ -206,6 +206,20 @@ dialog::backdrop { background:rgba(5,6,10,.65); backdrop-filter:blur(4px); }
 .sbox.active .num { background:var(--grad); color:#fff; }
 .sbox.done { border-color:rgba(34,197,94,.35); background:rgba(34,197,94,.05); } .sbox.done .num { background:var(--ok); color:#06210f; }
 .sbox.locked { opacity:.5; } .sbox.locked .sbox-h { padding-bottom:14px; }
+.clips { border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-top:10px; max-height:560px; overflow-y:auto; }
+.clip { display:grid; grid-template-columns:38px 130px 54px 70px 1fr 64px; gap:12px; align-items:start; padding:9px 14px;
+        border-bottom:1px solid var(--line); font-size:13px; }
+.clip:last-child { border-bottom:0; } .clip:hover { background:var(--surface2); }
+.clip.head { position:sticky; top:0; background:var(--surface3); color:var(--mut); font-size:12px; font-weight:600; z-index:1; }
+.clip .txt { color:var(--mut); font-size:12.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.clip .ttl { font-weight:500; color:var(--text); }
+.meter { height:6px; border-radius:9px; background:var(--surface3); overflow:hidden; margin-top:7px; } .meter div { height:100%; background:var(--grad); }
+.keep { display:inline-grid; place-items:center; min-width:30px; height:22px; border-radius:7px; font-weight:700; font-size:12.5px; }
+.tag { display:inline-block; font-size:10.5px; padding:0 6px; border-radius:5px; background:var(--surface3); color:var(--mut); margin:3px 4px 0 0; }
+.used { color:var(--ok); font-size:11px; font-weight:600; }
+.filters { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.filters button { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--surface2); border:1px solid var(--line2); color:var(--mut); cursor:pointer; }
+.filters button.on { background:rgba(139,92,246,.18); color:#ddd6fe; border-color:rgba(139,92,246,.5); }
 .empty { text-align:center; padding:90px 20px; color:var(--mut); }
 .empty .big { width:64px; height:64px; margin:0 auto 14px; border-radius:18px; background:var(--grad); display:grid; place-items:center; }
 .empty .big svg { width:28px; height:28px; stroke:#fff; }
@@ -283,6 +297,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ic = (n, cls = "") => `<svg class="i ${cls}"><use href="#i-${n}"/></svg>`;
 const BUILD = "__BUILD__";
+let clipsOpen = false, clipFilter = "all";
 let cur = null, epData = null, job = null, jobNext = 0, poll = null, settings = null, dockOpen = false, eps = [];
 const ROLE = {hook_cold_open: ["#d946ef", "ทีเซอร์เปิด"], intro: ["#3b82f6", "เปิดเรื่อง"], build: ["#64748b", "ดำเนินเรื่อง"],
               peak: ["#f97316", "ไฮไลต์"], resolution: ["#14b8a6", "คลี่คลาย"], outro: ["#8b5cf6", "ปิดท้าย"]};
@@ -371,7 +386,7 @@ async function newEpisode() {
   try { await post("/api/episodes", {name: n}); $("#newEp").value = ""; await loadEps(); selectEp(n); toast(`เพิ่มตอน ${n} แล้ว`); }
   catch (e) { fail(e); }
 }
-function selectEp(n) { cur = n; loadEps(); loadEp(n); }
+function selectEp(n) { if (n !== cur) { clipsOpen = false; clipFilter = "all"; } cur = n; loadEps(); loadEp(n); }
 const openFolder = (where, ep) => post("/api/open", {where, ep}).catch(fail);
 
 async function loadEp(n) {
@@ -430,7 +445,9 @@ function render() {
     <div class="card-h"><div class="ic">${ss.done[1] ? ic("check") : ic("wave")}</div>
       <div class="grow"><h2>วิเคราะห์</h2><p>ถอดเสียงพูดภาษาไทย + หาช่วงที่มีเสียงตื่นเต้น หัวเราะ ตะโกน</p></div>
       <button class="btn ${ss.cur === 1 ? "pri" : ""}" ${running || !e.files ? "disabled" : ""} onclick="startJob('analyze')">${e.analyzed ? ic("redo", "sm") + " วิเคราะห์ใหม่" : ic("play", "sm") + " เริ่มวิเคราะห์"}</button></div>
-    <div class="card-b">${e.analyzed ? `<div class="callout ok">${ic("check", "sm")} เสร็จแล้ว · เจอ ${e.candidates} ช่วงที่น่าสนใจ</div>`
+    <div class="card-b">${e.analyzed ? `<div class="callout ok">${ic("check", "sm")}<div class="grow">เสร็จแล้ว · เจอ <b>${e.candidates}</b> ช่วงที่น่าสนใจ</div>
+        <button class="btn" style="padding:4px 12px" onclick="toggleClips()">${ic("list", "sm")} <span id="clipBtn">${clipsOpen ? "ซ่อนรายการ" : "ดูรายการทั้งหมด"}</span></button></div>
+        <div id="clipList" class="${clipsOpen ? "" : "hide"}"></div>`
       : `<div class="callout info">${ic("clock", "sm")} ใช้การ์ดจอประมาณ ${e.analyze_min} นาที (เปิดหน้านี้ทิ้งไว้ได้)</div>`}</div></div>
 
   <div class="card ${cls(2)}" id="c2">
@@ -486,6 +503,7 @@ function render() {
         <div class="g"><b><span class="k">3</span>อย่าย้ายวิดีโอ</b>ไทม์ไลน์ลิงก์ไปที่ไฟล์ใน inbox โดยตรง</div></div>`
       : `<div class="small mut">ยังไม่ได้ export</div>`}</div></div>`;
   wireDrop();
+  if (clipsOpen && e.analyzed) loadClips();
 }
 
 // ---------- upload
@@ -601,17 +619,29 @@ async function loadManual(state) {
     <textarea class="input" id="mAnswer" placeholder="วางคำตอบขั้น ${n} ที่นี่ · คำตอบที่ถูกขึ้นต้นด้วย ${esc(lead[n][0])} · มีข้อความอื่นหรือ \`\`\`json ปนมาได้">${esc(state.answer)}</textarea>
     <div class="row" style="margin-top:10px"><button class="btn pri" onclick="submitAnswer('${esc(state.answer_file)}')">${ic("send", "sm")} ส่งคำตอบขั้น ${n}</button>
       <span id="mMsg" class="small"></span></div>`;
+  const pg = state.progress || {};
   const boxHtml = n => {
     const cls = n < st ? "done" : n === st ? "active" : "locked";
     const sub = n < st ? `เสร็จแล้ว ✓ ${state.a_total ? `ให้คะแนนครบ ${state.a_total} ช่วง · ${state.a_keep} ช่วงน่าใช้ (≥5)` : ""}`
-              : n === st ? lead[n][2] + ` · คำตอบที่ถูกขึ้นต้นด้วย <span class="mono">${esc(lead[n][0])}</span>`
+              : n === st ? (n === 1 && pg.total ? `รอบ ${pg.round}/${pg.rounds} · ข้อความนี้มี ${pg.batch} ช่วง · ให้คะแนนแล้ว ${pg.rated}/${pg.total} ช่วง`
+                                                : lead[n][2]) + ` · คำตอบที่ถูกขึ้นต้นด้วย <span class="mono">${esc(lead[n][0])}</span>`
               : "ทำขั้น 1 ให้เสร็จก่อน";
     return `<div class="sbox ${cls}" id="sbox${n}"><div class="sbox-h"><span class="num">${n < st ? ic("check", "sm") : n}</span>
         <div class="grow"><h3>ขั้น ${n} · ${lead[n][1]}</h3><p>${sub}</p></div>
         ${cls === "active" ? `<span class="pill acc"><span class="d"></span>ทำขั้นนี้อยู่</span>` : cls === "done" ? `<span class="pill ok"><span class="d"></span>เสร็จ</span>` : `<span class="pill">รอ</span>`}</div>
       ${cls === "active" ? `<div class="sbox-b">${active(n)}</div>` : ""}</div>`;
   };
-  box.innerHTML = boxHtml(1) + boxHtml(2);
+  const partial = st === 1 && pg.rated > 0 && !state.error && !state.is_fix
+    ? `<div class="callout ok">${ic("check", "sm")}<div>รับคะแนนแล้ว <b>${pg.rated}/${pg.total}</b> ช่วง · ยังขาด ${pg.total - pg.rated} ช่วง:
+       กด <b>Copy ข้อความขั้น 1</b> อีกครั้ง (มีเฉพาะช่วงที่ยังขาด) แล้วส่งในแชทเดิมหรือแชทใหม่ก็ได้</div></div>` : "";
+  box.innerHTML = `<div class="row" style="margin-bottom:10px"><span class="small mut grow">ข้อความสร้างจากผลวิเคราะห์ล่าสุด
+      (${state.candidates} ช่วง)</span>
+    <button class="btn ghost" onclick="refreshManual()" title="สร้างข้อความใหม่จากผลวิเคราะห์ล่าสุด">${ic("redo", "sm")} รีเฟรช</button>
+    <button class="btn ghost" onclick="resetManual(true)" title="ลบคำตอบทั้งหมดแล้วเริ่มขั้น 1 ใหม่">${ic("x", "sm")} เริ่มขั้น 1 ใหม่</button></div>`
+    + boxHtml(1) + boxHtml(2);
+  if (partial) document.querySelector("#sbox1 .sbox-b")?.insertAdjacentHTML("afterbegin", partial);
+  if (st === 1 && pg.total) document.querySelector("#sbox1 .sbox-h .grow")?.insertAdjacentHTML("beforeend",
+    `<div class="meter" style="max-width:360px"><div style="width:${(100 * pg.rated / pg.total).toFixed(0)}%"></div></div>`);
   box.dataset.prompt = state.prompt;
 }
 async function copyPrompt() {
@@ -625,14 +655,48 @@ async function submitAnswer(file) {
   try { const s = await post(`/api/episodes/${encodeURIComponent(cur)}/manual`, {answer_file: file, text: $("#mAnswer").value});
         if (s.done) { toast("เลือกฉากเสร็จ กำลัง export…"); await loadEp(cur); loadEps(); startJob("export", true); return; }
         await loadManual(s);
-        if (s.error) toast(s.error, "warn"); else { toast("ขั้น 1 เสร็จแล้ว ต่อด้วยขั้น 2");
+        if (clipsOpen) loadClips();
+        if (s.error) toast(s.error, "warn");
+        else if (s.step === 1 && s.progress && s.progress.rated) toast(`รับคะแนนแล้ว ${s.progress.rated}/${s.progress.total} ช่วง · copy ส่วนที่เหลือต่อ`);
+        else { toast("ขั้น 1 เสร็จแล้ว ต่อด้วยขั้น 2");
           document.getElementById("sbox2")?.scrollIntoView({behavior: "smooth", block: "start"}); } }
   catch (e) { m.textContent = e.message; m.className = "small"; m.style.color = "var(--bad)"; }
 }
-async function resetManual() {
-  if (!await confirmBox("เลือกฉากใหม่?", "จะลบคำตอบเดิมของ Claude แล้วเริ่ม copy-paste ใหม่ตั้งแต่ขั้น 1", "เลือกใหม่")) return;
+async function refreshManual() {
+  await loadEp(cur);
+  if (!epData.selected) { await loadManual(); toast("รีเฟรชแล้ว: ข้อความตรงกับผลวิเคราะห์ล่าสุด"); }
+}
+async function resetManual(step1) {
+  if (!await confirmBox(step1 ? "เริ่มขั้น 1 ใหม่?" : "เลือกฉากใหม่?",
+      "จะลบคำตอบเดิมของ Claude ทั้งหมด (รวมคะแนนที่ได้แล้ว) แล้วเริ่ม copy-paste ใหม่ตั้งแต่ขั้น 1", "เริ่มใหม่")) return;
   const s = await post(`/api/episodes/${encodeURIComponent(cur)}/manual`, {reset: true});
   await loadEp(cur); loadEps(); loadManual(s);
+}
+
+// ---------- analyzed clip list
+async function toggleClips() {
+  clipsOpen = !clipsOpen;
+  $("#clipList").classList.toggle("hide", !clipsOpen); $("#clipBtn").textContent = clipsOpen ? "ซ่อนรายการ" : "ดูรายการทั้งหมด";
+  if (clipsOpen) loadClips();
+}
+const keepColor = k => k == null ? "var(--surface3)" : k >= 8 ? "rgba(34,197,94,.22)" : k >= 5 ? "rgba(59,130,246,.22)" : "rgba(240,82,82,.16)";
+async function loadClips() {
+  const el = $("#clipList"); if (!el) return;
+  let d; try { d = await api(`/api/episodes/${encodeURIComponent(cur)}/candidates`); } catch (e) { el.innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; return; }
+  const f = {all: () => true, rated: x => x.keep != null, good: x => x.keep != null && x.keep >= 5, used: x => x.used, unrated: x => x.keep == null};
+  const items = d.items.filter(f[clipFilter] || f.all);
+  const fb = (k, t, n) => `<button class="${clipFilter === k ? "on" : ""}" onclick="clipFilter='${k}';loadClips()">${t} (${n})</button>`;
+  el.innerHTML = `<div class="filters">${fb("all", "ทั้งหมด", d.total)}${fb("rated", "Claude ให้คะแนนแล้ว", d.rated)}
+      ${fb("unrated", "ยังไม่ได้คะแนน", d.total - d.rated)}${fb("good", "น่าใช้ (≥5)", d.items.filter(f.good).length)}${fb("used", "อยู่ในตอน", d.items.filter(f.used).length)}</div>
+    <div class="clips"><div class="clip head"><span>#</span><span>ไฟล์ · เวลา</span><span>ยาว</span><span>เสียงมันส์</span><span>ฉาก / คำพูด</span><span>Claude</span></div>
+    ${items.map(x => `<div class="clip"><span class="mono dim">${String(x.id).padStart(2, "0")}</span>
+      <span class="mono small">${esc(x.file)}<br><span class="mut">${fmt(x.ls)} → ${fmt(x.le)}</span></span>
+      <span class="mono small">${fmt(x.dur)}</span>
+      <span><span class="mono small">${Math.round(x.score * 100)}</span><div class="meter"><div style="width:${Math.round(x.score * 100)}%"></div></div></span>
+      <span>${x.title_th ? `<div class="ttl">${esc(x.title_th)} ${x.used ? `<span class="used">● อยู่ในตอน</span>` : ""}</div>` : ""}
+        <div class="txt">${esc(x.txt)}</div><div>${(x.why || []).map(t => `<span class="tag">${esc(t)}</span>`).join("")}${x.beat ? `<span class="tag">${esc(x.beat)}</span>` : ""}</div></span>
+      <span><span class="keep" style="background:${keepColor(x.keep)}">${x.keep ?? "–"}</span></span></div>`).join("")
+      || `<div class="clip"><span></span><span class="mut small">ไม่มีช่วงในตัวกรองนี้</span></div>`}</div>`;
 }
 
 // ---------- review

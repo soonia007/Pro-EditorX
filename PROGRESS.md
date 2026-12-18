@@ -102,6 +102,11 @@
       `--api` or select_mode: api for the Claude API
 - [x] Step 3 has a Claude Pro | Claude API switch (both modes usable; Pro is the default);
       API mode without a key shows how to set it and keeps the start button off
+- [x] Claude Pro step 1 in rounds of <= select.manual_batch (50) clips; a partial answer is
+      kept and the next text asks only for the missing clips (fixes "78 clips, JSON had 52");
+      ratings tied to the candidates' signature, so a new analysis starts step 1 over
+- [x] Refresh / "start step 1 over" buttons; analyzed clip list in step 2 (time, length, sound
+      score, tags, transcript, Claude keep/title, "in episode"), with filters
 - [ ] Cancel a running job; video preview of a segment in the browser
 
 ## Phase 5 — Excitement

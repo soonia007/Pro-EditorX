@@ -74,6 +74,7 @@ pricing:                  # USD per million tokens (cache writes = 1.25x input)
 
 select:
   pass_a_chunks: 10       # Pass A: candidates split into ~N calls
+  manual_batch: 50        # Claude Pro mode: at most N clips per copy-paste round
   max_parallel: 5         # at most N Pass A calls at once
   min_keep: 5             # Pass B sees full text only for keep >= N
   effort_fast: medium

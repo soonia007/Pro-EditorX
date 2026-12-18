@@ -389,7 +389,10 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
                 items = json.loads(a_p.read_text(encoding="utf-8"))["items"]
                 a_info = {"a_total": len(items),
                           "a_keep": sum(1 for x in items if x["keep"] >= int(c["select"]["min_keep"]))}
+            cand_p = c["paths"]["work"] / ep / "candidates.json"
+            n_c = len(json.loads(cand_p.read_text(encoding="utf-8"))["c"]) if cand_p.exists() else 0
             return {"done": False, "step": step, "message": str(m), "prompt": prompt.read_text(encoding="utf-8"),
+                    "progress": getattr(m, "progress", {}), "candidates": n_c,
                     **a_info,
                     "is_fix": prompt.name.startswith("fix_"), "answer_file": m.files[-1].name,
                     "error": getattr(m, "error_th", ""),
@@ -423,6 +426,41 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         md.mkdir(parents=True, exist_ok=True)
         (md / name).write_text(text, encoding="utf-8")
         return manual_state(c, ep)
+
+    @app.get("/api/episodes/{ep}/candidates")
+    def candidates(ep: str):
+        """The analyzed clips, with Claude's rating when step 1 has one (finished or partial)."""
+        c = cfg()
+        work = c["paths"]["work"] / ep_name(ep)
+        cand_p = work / "candidates.json"
+        if not cand_p.exists():
+            raise HTTPException(404, "ยังไม่ได้วิเคราะห์")
+        doc = json.loads(cand_p.read_text(encoding="utf-8"))
+        files = json.loads((work / "probe.json").read_text(encoding="utf-8"))["files"]
+        ratings: dict[int, dict] = {}
+        a_p, part_p = work / "select_a.json", work / "manual" / "1_pass_a_partial.json"
+        if a_p.exists() and a_p.stat().st_mtime >= cand_p.stat().st_mtime:
+            ratings = {r["id"]: r for r in json.loads(a_p.read_text(encoding="utf-8"))["items"]}
+        elif part_p.exists():
+            from ..manual import cand_signature
+            part = json.loads(part_p.read_text(encoding="utf-8"))
+            if part.get("sig") == cand_signature(doc["c"]):
+                ratings = {int(k): v for k, v in part["items"].items()}
+        used: set[int] = set()
+        edit_p = work / "edit.json"
+        if edit_p.exists():
+            for sg in json.loads(edit_p.read_text(encoding="utf-8"))["segments"]:
+                if not sg.get("skip"):
+                    used.update(sg["cand"] if isinstance(sg["cand"], list) else [sg["cand"]])
+        items = []
+        for x in doc["c"]:
+            f = files[x["f"]]
+            r = ratings.get(x["id"], {})
+            items.append({"id": x["id"], "file": f["name"], "ls": round(x["s"] - f["off"], 1),
+                          "le": round(x["e"] - f["off"], 1), "dur": round(x["e"] - x["s"], 1), "score": x["score"],
+                          "why": x["why"], "txt": x["txt"], "keep": r.get("keep"), "beat": r.get("beat"),
+                          "title_th": r.get("title_th"), "used": x["id"] in used})
+        return {"items": items, "rated": len(ratings), "total": len(items)}
 
     @app.post("/api/episodes/{ep}/segments/{i}")
     def toggle_segment(ep: str, i: int, body: dict = Body(...)):

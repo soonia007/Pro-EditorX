@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -269,7 +270,7 @@ def test_manual_flow(proj, monkeypatch):
     pa = md / "1_pass_a_prompt.txt"
     assert pa.exists() and (md / "1_pass_a_answer.txt").exists()
     prompt = pa.read_text(encoding="utf-8")
-    assert "## Output" in prompt and "ช่วงที่ 39" in prompt and "rate all of them" in prompt
+    assert "## Output" in prompt and "ช่วงที่ 39" in prompt and "Rate every candidate in THIS message" in prompt
     # running again without an answer just repeats the instruction
     with pytest.raises(ManualStep):
         sel.select("ep01", cfg, manual=True)
@@ -328,3 +329,59 @@ def test_manual_wrong_step_answer(proj):
     with pytest.raises(ManualStep) as m:
         sel.select("ep01", cfg, manual=True)
     assert "JSON" in m.value.error_th and m.value.files[0].name == "fix_2_pass_b_answer.txt"
+
+
+def _ids_in(prompt: str) -> list[int]:
+    return [json.loads(line)["id"] for line in prompt.split("## Input")[1].splitlines() if line.startswith("{")]
+
+
+def _items(ids):
+    return json.dumps({"items": [{"id": i, "keep": 7, "beat": "funny", "title_th": "x"} for i in ids]})
+
+
+def test_manual_partial_answer_and_rounds(proj):
+    """40 clips, rounds of 25: Claude answers only part -> next message asks only for the rest."""
+    cfg = load_config(proj / "config.yaml")
+    cfg["select"]["manual_batch"] = 25
+    md = proj / "work/ep01/manual"
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    assert m.value.progress == {"rated": 0, "total": 40, "batch": 25, "round": 1, "rounds": 2}
+    ids = _ids_in((md / "1_pass_a_prompt.txt").read_text(encoding="utf-8"))
+    assert ids == list(range(25))
+    (md / "1_pass_a_answer.txt").write_text(_items(ids[:20]), encoding="utf-8")     # Claude stopped at 20
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    assert m.value.progress["rated"] == 20 and not m.value.error_th
+    ids2 = _ids_in((md / "1_pass_a_prompt.txt").read_text(encoding="utf-8"))
+    assert ids2 == list(range(20, 40))[:25] and not (md / "fix_1_pass_a_answer.txt").exists()
+    # an old answer with nothing new is refused with a reason
+    (md / "1_pass_a_answer.txt").write_text(_items(range(5)), encoding="utf-8")
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    assert "ไม่มีช่วงที่ขอ" in m.value.error_th
+    (md / "1_pass_a_answer.txt").write_text(_items(ids2), encoding="utf-8")
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True)
+    rated = json.loads((proj / "work/ep01/select_a.json").read_text())["items"]
+    assert [r["id"] for r in rated] == list(range(40))
+
+
+def test_manual_new_analysis_resets_step1(proj):
+    """More clips after a new analysis: the step-1 text is rebuilt for all of them."""
+    cfg = load_config(proj / "config.yaml")
+    md = proj / "work/ep01/manual"
+    with pytest.raises(ManualStep):
+        sel.select("ep01", cfg, manual=True)
+    (md / "1_pass_a_answer.txt").write_text(_items(range(40)), encoding="utf-8")
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True)
+    cp = proj / "work/ep01/candidates.json"
+    doc = json.loads(cp.read_text())
+    doc["c"] += [dict(doc["c"][-1], id=40 + k, s=2500.0 + k * 60, e=2555.0 + k * 60) for k in range(10)]
+    time.sleep(0.02)
+    cp.write_text(json.dumps(doc, ensure_ascii=False))
+    with pytest.raises(ManualStep) as m:
+        sel.select("ep01", cfg, manual=True)
+    assert m.value.progress["total"] == 50 and m.value.progress["rated"] == 0
+    assert _ids_in((md / "1_pass_a_prompt.txt").read_text(encoding="utf-8")) == list(range(50))

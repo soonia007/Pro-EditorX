@@ -167,3 +167,25 @@ def test_two_modes_switch(ui, monkeypatch):
     assert c.get("/api/episodes/ep01").json()["api_key"] is True
     c.post("/api/settings", json={"select_mode": "manual"})
     assert c.get("/api/status").json()["mode"] == "manual"
+
+
+def test_candidates_list_and_partial_progress(ui):
+    c, root, _ = ui
+    c.post("/api/settings", json={"target_minutes": [0.2, 1]})
+    (root / "inbox/ep01").mkdir()
+    make_clip(root / "inbox/ep01/a.mkv", 0, 30, [GAME, MIC, PARTNER])
+    make_clip(root / "inbox/ep01/b.mkv", 30, 30, [GAME, MIC, PARTNER])
+    assert wait(c, c.post("/api/jobs", json={"ep": "ep01", "kind": "analyze"}).json()["id"])["state"] == "done"
+    d = c.get("/api/episodes/ep01/candidates").json()
+    assert d["total"] >= 2 and d["rated"] == 0 and {"file", "ls", "le", "score", "why", "txt"} <= set(d["items"][0])
+    m = c.get("/api/episodes/ep01/manual").json()
+    assert m["progress"]["rated"] == 0 and m["progress"]["total"] == d["total"] and m["candidates"] == d["total"]
+    first = d["items"][0]["id"]
+    m = c.post("/api/episodes/ep01/manual", json={"answer_file": "1_pass_a_answer.txt", "text": json.dumps(
+        {"items": [{"id": first, "keep": 9, "beat": "win", "title_th": "ชนะ"}]})}).json()
+    assert m["step"] == 1 and m["progress"]["rated"] == 1 and not m["error"]
+    d = c.get("/api/episodes/ep01/candidates").json()
+    assert d["rated"] == 1 and d["items"][0]["keep"] == 9 and d["items"][0]["title_th"] == "ชนะ"
+    # start step 1 over: partial ratings are gone
+    m = c.post("/api/episodes/ep01/manual", json={"reset": True}).json()
+    assert m["progress"]["rated"] == 0 and c.get("/api/episodes/ep01/candidates").json()["rated"] == 0
