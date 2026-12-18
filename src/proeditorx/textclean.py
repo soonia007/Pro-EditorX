@@ -1,0 +1,54 @@
+"""Clean Whisper output: drop hallucinated segments, collapse repetition loops."""
+from __future__ import annotations
+
+import re
+
+# The prompt shipped in an earlier config.example.yaml. Whisper copied it into the
+# transcript during laughs/noise, so it is ignored if still present in config.yaml.
+OLD_DEFAULT_PROMPT = "เกมมิ่งไทย สองคนเล่นเกมด้วยกัน คุยกันเป็นกันเอง หัวเราะ 555"
+
+_CHAR_RUN = re.compile(r"(.)\1{3,}")                  # อ๋อออออ / 5555555 -> 3 chars
+_PHRASE_RUN = re.compile(r"(\S.{1,24}?)(?:\s*\1){2,}")  # ความความความ / โทษ โทษ โทษ -> 2x
+_SPACES = re.compile(r"\s+")
+
+
+def clean_text(t: str) -> str:
+    t = _CHAR_RUN.sub(r"\1\1\1", t)
+    t = _PHRASE_RUN.sub(r"\1 \1", t)
+    return _SPACES.sub(" ", t).strip()
+
+
+def clean_words(words: list[list]) -> list[list]:
+    """Collapse runs of the same word to at most 2; shorten character runs inside words."""
+    out: list[list] = []
+    run = 0
+    for w in words:
+        w = list(w)
+        w[2] = _CHAR_RUN.sub(r"\1\1\1", w[2])
+        key = w[2].strip()
+        if not key:
+            continue
+        run = run + 1 if out and out[-1][2].strip() == key else 1
+        if run <= 2:
+            out.append(w)
+    return out
+
+
+def is_hallucination(seg: dict, f: dict) -> bool:
+    """Whisper's own rules: silence decoded as text, or a repetition loop with low confidence."""
+    lp, ns, cr = seg.get("lp"), seg.get("ns"), seg.get("cr")
+    if lp is None:
+        return False
+    if ns is not None and ns > f["no_speech_prob"] and lp < f["logprob"]:
+        return True
+    return cr is not None and cr > f["compression_ratio"] and lp < f["logprob"]
+
+
+def clean_segment(seg: dict, f: dict) -> dict | None:
+    if is_hallucination(seg, f):
+        return None
+    out = dict(seg)
+    out["t"] = clean_text(seg["t"])
+    if seg.get("w"):
+        out["w"] = clean_words(seg["w"])
+    return out if out["t"] else None

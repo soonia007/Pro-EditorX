@@ -7,6 +7,23 @@ from pathlib import Path
 import numpy as np
 
 from .signals import runs
+from .textclean import clean_text
+
+
+def chunk_text(segs: list[dict], s: float, e: float) -> str:
+    """Text spoken inside [s, e). Each word (or word-less segment) goes to exactly one chunk,
+    by its midpoint, so neighbouring chunks never repeat the same sentence."""
+    parts: list[str] = []
+    for x in segs:
+        if x["le"] <= s or x["ls"] >= e:
+            continue
+        if x.get("w"):
+            ws = "".join(w[2] for w in x["w"] if s <= (w[0] + w[1]) / 2 < e)
+            if ws.strip():
+                parts.append(ws)
+        elif s <= (x["ls"] + x["le"]) / 2 < e:
+            parts.append(" " + x["t"])
+    return clean_text("".join(parts))
 
 
 def load_keywords(path: Path) -> list[str]:
@@ -83,8 +100,7 @@ def build(ep: str, files: list[dict], signals: list[dict], segs: list[dict],
             if e <= s:
                 continue
             L = e - s
-            inside = [x for x in fsegs if x["le"] > s and x["ls"] < e]
-            text = " ".join(x["t"] for x in inside).strip()
+            text = chunk_text(fsegs, s, e)
             low = text.lower()
             kws = [k for k in keywords if k in low]
             chunks.append({

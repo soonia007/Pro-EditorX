@@ -19,6 +19,8 @@ DEFAULTS: dict[str, Any] = {
     "whisper_beam_size": 5,
     "whisper_word_timestamps": True,
     "whisper_prompt": None,
+    "whisper_repetition_penalty": 1.1,
+    "transcript_filter": {"no_speech_prob": 0.6, "logprob": -1.0, "compression_ratio": 2.4},
     "whisper_hotwords": None,
     "vad": {"threshold": 0.35, "min_silence_duration_ms": 500, "speech_pad_ms": 300},
     "mlx_repo": None,

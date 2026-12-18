@@ -87,7 +87,7 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
     # 3. transcript (per-file cache keyed by model, then merged with global time)
     tr_p = work / "transcript.json"
     tag = re.sub(r"[^A-Za-z0-9.-]+", "_", cfg["whisper_model"])
-    parts = [work / f"transcript.{i}.{tag}.v3.json" for i in range(len(files))]
+    parts = [work / f"transcript.{i}.{tag}.v4.json" for i in range(len(files))]
     with timer.step("transcript") as st:
         if not transcript:
             st["note"] = "skipped (--no-transcript)" + (", using existing" if tr_p.exists() else "")
@@ -104,10 +104,14 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
                 from .transcribe import load_raw16k
                 _dump(part, transcriber.transcribe(load_raw16k(audio_dirs[i] / metas[i]["whisper"])))
                 done += 1
-            merged = []
+            from .textclean import clean_segment
+            merged, dropped = [], 0
             for i, (f, part) in enumerate(zip(files, parts)):
-                for x in _load(part):
-                    if x["t"]:
+                for raw in _load(part):
+                    x = clean_segment(raw, cfg["transcript_filter"])
+                    if x is None:
+                        dropped += 1
+                    else:
                         seg = {"s": round(f["off"] + x["s"], 2), "e": round(f["off"] + x["e"], 2),
                                "f": i, "ls": x["s"], "le": x["e"], "t": x["t"]}
                         if x.get("w"):
@@ -117,7 +121,8 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
             _dump(tr_p, {"model": cfg["whisper_model"], "lang": cfg["language"], "device": dev,
                          "segs": merged})
             nw = sum(len(x.get("w", [])) for x in merged)
-            st["note"] = f"{len(merged)} segments, {nw} words, {done} file(s) transcribed on {dev}"
+            st["note"] = (f"{len(merged)} segments ({dropped} dropped as noise), {nw} words, "
+                          f"{done} file(s) transcribed on {dev}")
     segs = _load(tr_p)["segs"] if tr_p.exists() else []
 
     # 4. signals

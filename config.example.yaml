@@ -14,9 +14,14 @@ compute_type: auto      # auto = float16 on CUDA, int8 on CPU. int8_float16 = le
 whisper_batch_size: 8   # halves automatically on GPU out-of-memory; 1 = sequential
 whisper_beam_size: 5
 whisper_word_timestamps: true   # precise cut points + subtitles
-# Context for Whisper: game name, player names, slang. Improves spelling. Keep short.
-whisper_prompt: "เกมมิ่งไทย สองคนเล่นเกมด้วยกัน คุยกันเป็นกันเอง หัวเราะ 555"
-whisper_hotwords: null  # e.g. "ชื่อเกม ชื่อเพื่อน ชื่อบอส"
+# Leave both empty: Whisper copies prompt text into the transcript during laughs/noise.
+whisper_prompt: null
+whisper_hotwords: null
+whisper_repetition_penalty: 1.1   # >1 discourages loops like "ความความความ"
+transcript_filter:      # drop segments Whisper itself is unsure about (classic Whisper rules)
+  no_speech_prob: 0.6   # ...silence/noise decoded as words
+  logprob: -1.0
+  compression_ratio: 2.4  # ...repetition loops
 vad:                    # Silero VAD: lower threshold = catches quieter speech
   threshold: 0.35
   min_silence_duration_ms: 500

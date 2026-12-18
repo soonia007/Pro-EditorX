@@ -28,7 +28,12 @@
 - [x] Scoring: speech from word spans, talking speed (fast-talk), stricter bursts on 1-track files
 - [x] large-v3 on RTX 3070 Laptop: 2.5 h file -> total 8:53 (whisper 8:42), 671 segs, 21.5k words.
       4 h ~ 14 min: within 20 min target. Stricter 1-track bursts: 1073 -> 149
-- [ ] Check Thai text quality of candidates.json with the user: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
+- [x] User review of ep01 text found: prompt text leaking into transcript ("คุยกันเป็นกันเอง
+      หัวเราะ 555"), repetition loops ("ความความ…", "โทษ โทษ…"), same sentence in 2 chunks.
+      Fixed: no prompt (old one ignored), repetition_penalty 1.1, drop segments by Whisper's
+      no_speech/logprob/compression rules, collapse loops (textclean.py), chunk text by word midpoint
+- [ ] Re-check ep01 text after the fixes
+- [ ] Option: Thai fine-tuned Whisper (e.g. Thonburian) converted to CTranslate2 for better accuracy: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
 - [ ] Tune thresholds/keywords on a real episode: 1-track 'mixed' file gave 1073 bursts / 2.5 h (too many)
 - [ ] Ask user to record OBS with separate tracks (1 all, 2 mic, 3 partner)
 - [ ] mlx-whisper has no VAD: check hallucinations on long silences (Mac)
