@@ -23,8 +23,11 @@ class StepTimer:
 
     @contextmanager
     def step(self, name: str):
+        from . import runctl
+        runctl.check()                      # Cancel takes effect between steps
         info = {"note": ""}
         log.info("-> %s", name)
+        runctl.emit("start", name)
         t = time.perf_counter()
         try:
             yield info
@@ -32,6 +35,7 @@ class StepTimer:
             dt = time.perf_counter() - t
             self.rows.append((name, dt, info["note"]))
             log.info("<- %s %s %s", name, fmt_secs(dt), info["note"])
+            runctl.emit("end", name, dt, info["note"])
 
     def table(self) -> str:
         total = time.perf_counter() - self._t0

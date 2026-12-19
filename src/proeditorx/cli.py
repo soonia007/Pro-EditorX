@@ -31,9 +31,11 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
     va = sub.add_parser("validate", help="re-check output/<ep>.fcpxml (+ .srt) before DaVinci")
     va.add_argument("ep", help="episode folder name")
-    ui = sub.add_parser("ui", help="open the web UI (everything from the browser)")
-    ui.add_argument("--port", type=int, help="default from config ui.port (8765)")
-    ui.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    for name in ("monitor", "ui"):
+        ui = sub.add_parser(name, help="open the Monitor app in the browser (http://127.0.0.1:8787)"
+                            if name == "monitor" else "same as monitor")
+        ui.add_argument("--port", type=int, help="default from config ui.port (8787)")
+        ui.add_argument("--no-browser", action="store_true", help="do not open the browser")
     ex = sub.add_parser("export", help="work/<ep>/edit.json -> output/<ep>.fcpxml + .srt (DaVinci Resolve)")
     ex.add_argument("ep", help="episode folder name")
     ex.add_argument("--force", action="store_true", help="rewrite the files")
@@ -72,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: {e}", file=sys.stderr)
             return 1
         return _print_validation(rep)
-    if args.command == "ui":
+    if args.command in ("monitor", "ui"):
         from .ui.server import serve
         serve(args.config, port=args.port, open_browser_=not args.no_browser)
         return 0

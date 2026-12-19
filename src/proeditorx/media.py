@@ -19,10 +19,22 @@ def list_inputs(ep_dir: Path) -> list[Path]:
 
 
 def run(cmd: list[str]) -> str:
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode:
-        raise RuntimeError(f"{Path(cmd[0]).name} failed ({r.returncode}): {r.stderr.strip()[-800:]}")
-    return r.stdout
+    """Run a tool; stops it if the user cancels (monitor app)."""
+    from . import runctl
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          encoding="utf-8", errors="replace") as proc:
+        while True:
+            try:
+                out, err = proc.communicate(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                if runctl.cancelled():
+                    proc.kill()
+                    proc.communicate()
+                    runctl.check()
+    if proc.returncode:
+        raise RuntimeError(f"{Path(cmd[0]).name} failed ({proc.returncode}): {err.strip()[-800:]}")
+    return out
 
 
 def probe_file(path: Path, ffprobe: str = "ffprobe") -> dict:

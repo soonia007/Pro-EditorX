@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import runctl
+
 log = logging.getLogger("proeditorx")
 
 
@@ -114,6 +116,8 @@ class Transcriber:
                 seg["w"] = [[round(float(w.start), 2), round(float(w.end), 2), w.word,
                              round(float(w.probability), 2)] for w in s.words if w.word.strip()]
             out.append(seg)
+            runctl.set_progress(s.end / total if total else 0)
+            runctl.check()                  # Cancel between segments
             if s.end >= mark:
                 log.info("   transcribed %.0f / %.0f min", s.end / 60, total / 60)
                 mark += 600.0

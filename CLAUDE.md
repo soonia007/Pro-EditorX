@@ -15,7 +15,7 @@ File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve A
    Code: src/proeditorx/{media,transcribe,signals,candidates,analyze}.py
 2. Select (Claude Pro chat by default, select_mode: manual; or Claude API): candidates.json -> edit.json
 3. Export: edit.json -> output/<ep>.fcpxml + .srt + _markers.edl (coloured) + _youtube.txt
-4. UI: `proeditorx ui` (src/proeditorx/ui/): the user does everything from the browser
+4. Monitor: `proeditorx monitor` (src/proeditorx/ui/): the user does everything from the browser
 
 ## Folders
 - inbox/    raw recordings (input, never modified)
@@ -37,7 +37,8 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - API key only from env ANTHROPIC_API_KEY.
 - Every step is resumable: skip if its output exists, unless --force.
 - Log elapsed time per step.
-- Never re-encode video. Audio: stream-copy or extract track only.
+- Never re-encode video (exception: 480p preview proxies in work/<ep>/proxy, never exported).
+  Audio: stream-copy or extract track only. Long steps call runctl.check() (Cancel).
 - Keep files Claude reads small (compact JSON, trimmed text, no raw transcripts
   in prompts beyond what selection needs).
 - Select: Pass A rates chunks with claude_model_fast; ONE claude_model_smart call per episode
@@ -53,5 +54,5 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
   (default from select_mode = manual: copy-paste through a Claude Pro chat; the user has no API key)
 - `proeditorx export <ep>` -> output/ (.fcpxml 1.10 + _fcpxml1.9, .srt, _markers.edl, _youtube.txt);
   `proeditorx validate <ep>`; `run` = analyze + select + export. DaVinci steps: docs/davinci_import.md
-- `proeditorx ui` (or ProEditorX.bat / .command): web UI on http://127.0.0.1:8765
+- `proeditorx monitor` (ProEditorX.bat / .command; `ui` = alias): http://127.0.0.1:8787, localhost only
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

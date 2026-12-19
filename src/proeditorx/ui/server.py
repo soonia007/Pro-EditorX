@@ -1,11 +1,14 @@
-"""Phase 4: local web UI. `proeditorx ui` -> http://127.0.0.1:8765
+"""Phase 4: Monitor app. `proeditorx monitor` -> http://127.0.0.1:8787 (localhost only)
 
-Everything the CLI does, from the browser: episodes, add videos, analyze, select (Claude API
-or copy-paste through a Claude Pro chat), review/turn off segments, export, open folders.
-One heavy job at a time; the browser polls its log. Binds to localhost only.
+Everything from the browser: inbox watch (new episodes need a click to start), Analyze -> Select ->
+Export in a background worker with %, ETA from past runs, log, Cancel and resume after a crash
+(status streamed with SSE), Claude Pro copy-paste or Claude API, cost per episode and month,
+review (keep/drop, drag to reorder, add a clip back, preview), export of the edited list.
 """
 from __future__ import annotations
 
+import asyncio
+import datetime
 import json
 import logging
 import os
@@ -20,10 +23,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from .. import doctor, media
+from .. import doctor, media, runctl
 from ..config import load_config, select_mode
+from . import monitor as mon
 
 log = logging.getLogger("proeditorx")
 STATIC = Path(__file__).parent / "static"
@@ -34,19 +38,53 @@ MIN_PER_HOUR = {"large-v3": 3.6, "turbo": 0.7, "large-v3-turbo": 0.7, "medium": 
 
 # ---------------------------------------------------------------- jobs
 class Job:
-    def __init__(self, ep: str, kind: str):
+    def __init__(self, ep: str, kind: str, plan: list[str], manual: bool, expect: Callable[[str], float]):
         self.id = uuid.uuid4().hex[:8]
         self.ep, self.kind = ep, kind
-        self.state = "running"            # running | done | error | needs_input
+        self.state = "running"            # running | done | error | needs_input | cancelled
         self.log: list[str] = []
         self.steps: list[list] = []
         self.message = ""
         self.started, self.ended = time.time(), None
+        self.plan, self.manual, self.expect = plan, manual, expect
+        self.stage: str | None = None
+        self.stage_state: dict[str, str] = {}
+        self.stage_time: dict[str, float] = {}
+        self._stage_t0 = 0.0
+        self.step: str | None = None
+        self.step_note = ""
+        self.step_t0 = time.time()
+        self.done: dict[str, float] = {}
+        self.thread_id: int | None = None
+
+    def begin_stage(self, st: str) -> None:
+        self.stage, self._stage_t0 = st, time.time()
+        self.stage_state[st] = "running"
+
+    def end_stage(self, status: str) -> None:
+        if self.stage:
+            self.stage_state[self.stage] = status
+            self.stage_time[self.stage] = self.stage_time.get(self.stage, 0) + time.time() - self._stage_t0
+
+    def on_step(self, kind: str, name: str, secs: float = 0.0, note: str = "") -> None:
+        if kind == "start":
+            self.step, self.step_t0, self.step_note = name, time.time(), ""
+        else:
+            self.done[name] = secs
+            self.step_note = note
 
     def view(self, since: int = 0) -> dict:
+        now = self.ended or time.time()
+        st_time = dict(self.stage_time)
+        if self.stage and self.stage_state.get(self.stage) == "running":
+            st_time[self.stage] = st_time.get(self.stage, 0) + now - self._stage_t0
+        frac = runctl.progress() if self.state == "running" else None
+        prog = mon.progress_view(self.plan, self.manual, self.done, self.stage_state, st_time, self.stage,
+                                 self.step, self.step_t0, frac, self.expect, now)
         return {"id": self.id, "ep": self.ep, "kind": self.kind, "state": self.state, "message": self.message,
-                "log": self.log[since:], "next": len(self.log), "steps": self.steps,
-                "elapsed": round((self.ended or time.time()) - self.started, 1)}
+                "log": self.log[since:], "next": len(self.log), "tail": self.log[-20:], "steps": self.steps,
+                "elapsed": round(now - self.started, 1), "step": self.step, "step_note": self.step_note,
+                **prog}
 
 
 class Runner:
@@ -61,11 +99,11 @@ class Runner:
         j = self.current
         return j if j and j.state == "running" else None
 
-    def start(self, ep: str, kind: str, fn: Callable[[Job], None]) -> Job:
+    def start(self, job: Job, fn: Callable[[Job], None], on_end: Callable[[Job], None] | None = None) -> Job:
         with self.lock:
             if self.busy():
                 raise HTTPException(409, f"กำลังทำงานอื่นอยู่: {self.current.kind} {self.current.ep}")
-            job = Job(ep, kind)
+            runctl.reset()
             self.current = job
             self.jobs[job.id] = job
             for old in list(self.jobs)[:-20]:
@@ -73,16 +111,28 @@ class Runner:
 
         def body():
             from ..manual import ManualStep
+            job.thread_id = threading.get_ident()
             try:
                 fn(job)
                 job.state = "done"
             except ManualStep as m:
+                job.end_stage("needs_input")
                 job.state, job.message = "needs_input", str(m)
+            except runctl.Cancelled:
+                job.end_stage("cancelled")
+                job.state, job.message = "cancelled", "ยกเลิกแล้ว: ขั้นที่ทำเสร็จแล้วเก็บไว้ กดเริ่มอีกครั้งจะทำต่อจากเดิม"
             except Exception as e:  # shown in the UI, full trace in the console
-                log.exception("job %s failed", kind)
+                log.exception("job %s failed", job.kind)
+                job.end_stage("error")
                 job.state, job.message = "error", f"{type(e).__name__}: {e}"
             finally:
                 job.ended = time.time()
+                runctl.reset()
+                if on_end:
+                    try:
+                        on_end(job)
+                    except Exception:
+                        log.exception("job end hook failed")
         threading.Thread(target=body, daemon=True, name=f"job-{job.id}").start()
         return job
 
@@ -97,6 +147,7 @@ class JobLog(logging.Handler):
         j = self.runner.busy()
         if j is not None:
             j.log.append(self.format(record))
+            del j.log[:-1000]
 
 
 # ---------------------------------------------------------------- config.yaml edits (keep comments)
@@ -135,7 +186,15 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
     handler = JobLog(runner)
     lg = logging.getLogger("proeditorx")
     lg.setLevel(logging.INFO)
+    for h in [h for h in lg.handlers if isinstance(h, JobLog)]:
+        lg.removeHandler(h)                       # one app per process (tests create several)
     lg.addHandler(handler)
+
+    def on_step(*args):
+        j = runner.busy()
+        if j is not None and j.thread_id == threading.get_ident():
+            j.on_step(*args)
+    runctl.listeners[:] = [on_step]
 
     def cfg() -> dict:
         return load_config(config_path)
@@ -329,19 +388,47 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
 
     def do_analyze(job: Job, c: dict, ep: str, force: bool) -> None:
         from ..analyze import analyze
+        job.begin_stage("analyze")
         tables(job, analyze(ep, c, force=force, transcript=True))
+        job.end_stage("done")
 
     def do_select(job: Job, c: dict, ep: str, force: bool) -> None:
         from ..select import select
+        job.begin_stage("select")
         mode = resolve_mode(c)
         if mode == "api" and not os.environ.get("ANTHROPIC_API_KEY"):
             raise RuntimeError("ยังไม่ได้ตั้ง ANTHROPIC_API_KEY: เปลี่ยนเป็นโหมด Claude Pro ในหน้า ตั้งค่า")
         timer, _ = select(ep, c, force=force, manual=(mode == "manual"))
         tables(job, timer)
+        job.end_stage("done")
 
     def do_export(job: Job, c: dict, ep: str, force: bool) -> None:
         from ..export import export
-        tables(job, export(ep, c, force=force)[0])
+        job.begin_stage("export")
+        timer, info = export(ep, c, force=force)
+        tables(job, timer)
+        rep = info.get("validate")
+        if rep and not rep["ok"]:
+            job.message = "ตรวจไฟล์พบปัญหา: " + "; ".join(rep["errors"][:3])
+        job.end_stage("done")
+
+    def footage_hours(c: dict, ep: str) -> float:
+        probe_p = c["paths"]["work"] / ep / "probe.json"
+        if probe_p.exists():
+            try:
+                return json.loads(probe_p.read_text(encoding="utf-8"))["dur"] / 3600
+            except (ValueError, KeyError):
+                pass
+        return sum(mon.file_duration(f, c["tools"]["ffprobe"]) or 0 for f in ep_files(c, ep)) / 3600
+
+    def job_ended(job: Job, c: dict, hours: float) -> None:
+        mon.run_marker(c, job.ep).unlink(missing_ok=True)
+        if job.state in ("done", "needs_input", "cancelled") or job.done:
+            t = mon.Timings(c["paths"]["work"] / "_timings.json")
+            for name, dt, note in job.steps:
+                if dt > 0.3 and note != "cached" and not str(note).startswith("waiting"):
+                    t.learn(name, dt, hours, c["whisper_model"])
+            t.save()
 
     @app.post("/api/jobs")
     def start_job(body: dict = Body(...)):
@@ -355,11 +442,32 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             raise HTTPException(400, "kind must be analyze, select, export or run")
         if kind in ("analyze", "run") and not ep_files(c, ep):
             raise HTTPException(400, f"ยังไม่มีวิดีโอใน inbox/{ep}/")
+        hours = footage_hours(c, ep)
+        timings = mon.Timings(c["paths"]["work"] / "_timings.json")
+        manual = resolve_mode(c) == "manual"
+        job = Job(ep, kind, mon.plan_for(kind, manual), manual,
+                  lambda step: timings.expect(step, hours, c["whisper_model"]))
+        st = mon.load_state(c)
+        if ep in st.get("later", []):
+            st["later"].remove(ep)
+            mon.save_state(c, st)
 
         def fn(job: Job):
-            for st in steps:
-                st(job, c, ep, force)
-        return runner.start(ep, kind, fn).view()
+            marker = mon.run_marker(c, ep)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text(json.dumps({"kind": kind, "started": datetime.datetime.now().isoformat(
+                timespec="seconds")}), encoding="utf-8")       # still there after a crash -> "resume" card
+            for step in steps:
+                step(job, c, ep, force)
+        return runner.start(job, fn, on_end=lambda j: job_ended(j, c, hours)).view()
+
+    @app.post("/api/jobs/cancel")
+    def cancel_job():
+        j = runner.busy()
+        if not j:
+            raise HTTPException(409, "ไม่มีงานที่กำลังทำ")
+        runctl.request_cancel()
+        return {"cancelling": j.id}
 
     @app.get("/api/jobs/current")
     def current_job():
@@ -372,6 +480,128 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         if not j:
             raise HTTPException(404, "no such job")
         return j.view(since)
+
+    @app.get("/api/events")
+    async def events(request: Request, once: bool = False):
+        """Server-sent events: the running job's status every second (only when it changed)."""
+        async def gen():
+            last, quiet = None, 0
+            while True:
+                j = runner.current
+                v = j.view(len(j.log)) if j else None
+                if v:
+                    v.pop("log", None)
+                payload = json.dumps({"job": v}, ensure_ascii=False)
+                if payload != last:
+                    yield f"data: {payload}\n\n"
+                    last, quiet = payload, 0
+                else:
+                    quiet += 1
+                    if quiet >= 15:
+                        yield ": ping\n\n"
+                        quiet = 0
+                if once or await request.is_disconnected():
+                    break
+                await asyncio.sleep(1)
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # -- inbox watch (the browser polls every 5 s)
+    @app.get("/api/inbox")
+    def inbox():
+        c = cfg()
+        j = runner.busy()
+        return mon.scan_inbox(c, j.ep if j else None, EP_RE)
+
+    @app.post("/api/inbox/{ep}/later")
+    def inbox_later(ep: str):
+        c = cfg()
+        ep = ep_name(ep)
+        st = mon.load_state(c)
+        st["later"] = sorted(set(st.get("later", [])) | {ep})
+        mon.save_state(c, st)
+        mon.run_marker(c, ep).unlink(missing_ok=True)      # "later" on a resume card dismisses it too
+        return {"later": st["later"]}
+
+    # -- cost
+    @app.get("/api/cost")
+    def cost(ep: str | None = None):
+        c = cfg()
+        out = mon.cost_summary(c, ep_name(ep) if ep else None)
+        out["mode"] = resolve_mode(c)
+        out["thb_per_usd"] = c["thb_per_usd"]
+        return out
+
+    # -- review edits
+    def work_of(ep: str) -> Path:
+        return cfg()["paths"]["work"] / ep_name(ep)
+
+    def guard(ep: str) -> None:
+        j = runner.busy()
+        if j and j.ep == ep:
+            raise HTTPException(409, "ตอนนี้กำลังทำงานอยู่ รอให้เสร็จก่อน")
+
+    @app.post("/api/episodes/{ep}/order")
+    def order(ep: str, body: dict = Body(...)):
+        guard(ep)
+        work = work_of(ep)
+        try:
+            edit = mon.reorder(mon.load_edit(work), [int(i) for i in body.get("order", [])])
+        except (ValueError, FileNotFoundError) as e:
+            raise HTTPException(400, str(e))
+        mon.save_edit(work, edit)
+        return {"order": [x["i"] for x in edit["segments"]], "chapters_t": edit.get("chapters_t", [])}
+
+    @app.get("/api/episodes/{ep}/dropped")
+    def dropped(ep: str):
+        try:
+            return mon.dropped(work_of(ep))
+        except FileNotFoundError as e:
+            raise HTTPException(404, str(e))
+
+    @app.post("/api/episodes/{ep}/add")
+    def add(ep: str, body: dict = Body(...)):
+        guard(ep)
+        try:
+            return mon.add_back(work_of(ep), int(body["cand"]), float(cfg()["select"]["handle_sec"]))
+        except (ValueError, FileNotFoundError) as e:
+            raise HTTPException(400, str(e))
+
+    # -- preview
+    @app.get("/api/episodes/{ep}/preview/{i}")
+    def preview(ep: str, i: int, proxy: bool = False):
+        c = cfg()
+        work = work_of(ep)
+        edit = mon.load_edit(work)
+        sg = next((x for x in edit["segments"] if x["i"] == i), None)
+        if sg is None:
+            raise HTTPException(404, "no such scene")
+        name = edit["files"][sg["f"]]["name"] if edit.get("files") else \
+            json.loads((work / "probe.json").read_text(encoding="utf-8"))["files"][sg["f"]]["name"]
+        src = c["paths"]["inbox"] / ep / name
+        if not src.exists():
+            raise HTTPException(404, f"ไม่พบไฟล์ {name} ใน inbox/{ep}/")
+        if not proxy and src.suffix.lower() in mon.BROWSER_EXT:
+            return {"kind": "direct", "url": f"/media/{ep}/{name}", "t0": sg["ls"], "t1": sg["le"]}
+        try:
+            px = mon.make_proxy(src, sg["ls"], sg["le"], work / "proxy", c["tools"]["ffmpeg"])
+        except RuntimeError as e:
+            raise HTTPException(500, f"ทำไฟล์ preview ไม่ได้: {e}")
+        return {"kind": "proxy", "url": f"/proxy/{ep}/{px.name}", "t0": 0, "t1": sg["le"] - sg["ls"]}
+
+    @app.get("/media/{ep}/{name}")
+    def media_file(ep: str, name: str):
+        p = cfg()["paths"]["inbox"] / ep_name(ep) / Path(name).name
+        if not p.exists() or p.suffix.lower() not in media.VIDEO_EXTS:
+            raise HTTPException(404, "not found")
+        return FileResponse(p)                      # supports Range requests: the player can seek
+
+    @app.get("/proxy/{ep}/{name}")
+    def proxy_file(ep: str, name: str):
+        p = cfg()["paths"]["work"] / ep_name(ep) / "proxy" / Path(name).name
+        if not p.exists():
+            raise HTTPException(404, "not found")
+        return FileResponse(p, media_type="video/mp4")
 
     # -- select helpers
     @app.get("/api/episodes/{ep}/estimate")
@@ -510,9 +740,9 @@ def serve(config_path: str | None = None, host: str | None = None, port: int | N
 
     import uvicorn
     c = load_config(config_path)
-    host = host or c["ui"]["host"]
-    port = int(port or c["ui"]["port"])
-    url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}"
+    host = "127.0.0.1"                            # localhost only, whatever the config says
+    port = int(port or c["ui"].get("port", 8787))
+    url = f"http://{host}:{port}"
     print(f"Pro-EditorX: folder {c['_root']}", flush=True)
     if _alive(url):
         print(f"Already running at {url} -> opening the browser.", flush=True)
@@ -520,7 +750,7 @@ def serve(config_path: str | None = None, host: str | None = None, port: int | N
             open_browser(url)
         return
     with socket.socket() as sk:
-        if sk.connect_ex(("127.0.0.1" if host in ("0.0.0.0", "::") else host, port)) == 0:
+        if sk.connect_ex((host, port)) == 0:
             raise SystemExit(f"Port {port} is used by another program. Set another port in config.yaml (ui: port:).")
     app = create_app(config_path)
 

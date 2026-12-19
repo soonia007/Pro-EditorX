@@ -69,7 +69,7 @@ def timeline(edit: dict, fps: Fraction) -> list[dict]:
         dur = to_frames(sg["le"], fps) - src_in
         if dur <= 0:
             continue
-        out.append({**sg, "src_in": src_in, "dur_f": dur, "tl_in": at})
+        out.append({**sg, "src_in": src_in, "dur_f": dur, "tl_in": at, "pos": len(out) + 1})
         at += dur
     return out
 
@@ -100,7 +100,7 @@ def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path]
           f'audioLayout="stereo" audioRate="{"48k" if rate == 48000 else "44.1k"}">',
           "          <spine>"]
     for c in clips:
-        name = f'{c["i"]:02d} {c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
+        name = f'{c["pos"]:02d} {c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
         L.append(f'            <asset-clip ref="a{c["f"]}" name={quoteattr(name)} offset="{rt(c["tl_in"], fps)}" '
                  f'start="{rt(c["src_in"], fps)}" duration="{rt(c["dur_f"], fps)}" tcFormat="NDF">')
         # marker at the scene start: name = beat + title, note = note_th. FCPXML markers have no colour
@@ -197,7 +197,7 @@ def build_markers_edl(ep: str, edit: dict, fps: Fraction) -> tuple[str, int]:
     n = 0
     for c in timeline(edit, fps):
         color = c.get("marker_color") or OLD_ROLE_COLOR.get(c.get("role", ""), "cream")
-        name = f'{c["i"]:02d} {c.get("beat") or c.get("role", "")} · {c.get("title_th", "")}'.replace("|", "/")
+        name = f'{c["pos"]:02d} {c.get("beat") or c.get("role", "")} · {c.get("title_th", "")}'.replace("|", "/")
         n += 1
         a, b = tc(c["tl_in"], fps), tc(c["tl_in"] + 1, fps)
         L += [f"{n:03d}  001      V     C        {a} {b} {a} {b}  ",

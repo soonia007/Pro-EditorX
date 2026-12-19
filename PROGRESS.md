@@ -90,38 +90,39 @@
 - [x] docs/davinci_import.md: import timeline, relink media, subtitles (+ Thai font), markers, fixes
 - [x] Earlier: first real export (ep 01, mkv + mp4, 31 clips, 38.2 min); IndexError on a mid-word
       scene start fixed; Pass B story prompt output (colours, chapters, structure warnings)
-- [ ] Verify in DaVinci Resolve free on ep 01: which FCPXML version imports cleanly, media links,
-      cut points, audio tracks (1-track mixed + OBS 3-track), subtitle sync, EDL marker colours,
-      timeline start 00:00:00:00
+- [x] DaVinci Resolve free: user reports the FCPXML 1.10 timeline imports and clips link normally (2026-12-19)
+- [ ] Still to confirm in DaVinci: subtitle sync, EDL marker colours, audio tracks of an OBS 3-track file
 
-## Phase 4 — UI — `proeditorx ui` (or double-click ProEditorX.bat / ProEditorX.command)
-- [x] FastAPI + one plain HTML/JS page (src/proeditorx/ui/), Thai labels, localhost only
-      (POSTs from another site's Origin refused), opens the browser
-- [x] Episodes list with stage dots; new episode; add videos by drag-drop/upload (streamed to
-      inbox/<ep>/) or "open folder"; file list with durations
-- [x] Analyze with a confirm dialog (GPU minutes estimate from the RTX 3070 timings, optional redo)
-- [x] Select: API mode (cost estimate in THB + confirm) or Claude Pro mode (copy prompt, open
-      claude.ai, paste answer, validated in place, fix message on a bad answer, reset); export
-      starts by itself after the last answer
-- [x] Review: title, summary, warnings, segment table; untick = skip (edit.json "skip"; export
-      leaves it out); live total
-- [x] Export + Resolve import steps + open output folder; "Run all" = analyze -> select -> export
-- [x] One job at a time, live log + step table (polling); settings (target length, whisper model,
-      select mode) saved into config.yaml keeping its comments
-- [x] Tests: tests/test_ui.py (API, full Claude Pro flow, upload, skip, origin check); checked in
-      Chromium (Playwright) end to end, no JS errors
-- [x] Redesign: modern dark UI (stepper, stat tiles, episode composition bar by role, toggle
-      switches, guided 4-step Claude Pro card, toasts, floating job dock, settings sheet)
-- [x] Scene selection defaults to Claude Pro (select_mode: manual) in the UI and the CLI;
-      `--api` or select_mode: api for the Claude API
-- [x] Step 3 has a Claude Pro | Claude API switch (both modes usable; Pro is the default);
-      API mode without a key shows how to set it and keeps the start button off
-- [x] Claude Pro step 1 in rounds of <= select.manual_batch (50) clips; a partial answer is
-      kept and the next text asks only for the missing clips (fixes "78 clips, JSON had 52");
-      ratings tied to the candidates' signature, so a new analysis starts step 1 over
-- [x] Refresh / "start step 1 over" buttons; analyzed clip list in step 2 (time, length, sound
-      score, tags, transcript, Claude keep/title, "in episode"), with filters
-- [ ] Cancel a running job; video preview of a segment in the browser
+## Phase 4 — Monitor — `proeditorx monitor` (or double-click ProEditorX.bat / ProEditorX.command)
+- [x] FastAPI + one plain HTML/JS/CSS page, no build step (src/proeditorx/ui/), Thai, dark theme,
+      http://127.0.0.1:8787, always bound to 127.0.0.1, opens the browser once the server answers;
+      POSTs from another site's Origin refused; `proeditorx ui` kept as an alias
+- [x] Background worker, one job at a time; status over SSE (/api/events, 1 s, only on change)
+- [x] Inbox: browser polls inbox/ every 5 s; a never-started episode shows "พบไฟล์ใหม่: <ep>
+      (n ไฟล์, h:mm:ss) เริ่มเลยไหม?" with Start / Later (Later remembered in work/_monitor.json);
+      files still being copied (.part or changed < 10 s ago) are shown but cannot start yet;
+      nothing heavy starts without a click
+- [x] Run: Analyze -> Select -> Export with status, %, elapsed, ETA (expected step times from
+      work/_timings.json, learnt after every run per footage hour / per Whisper model; Whisper reports
+      real progress), last 20 log lines, Cancel (runctl: checked between steps, between Whisper
+      segments, while ffmpeg runs (killed), between Claude calls; finished outputs kept)
+- [x] Resume after a crash: work/<ep>/_run.json while a job runs; left over -> "งานค้างจากครั้งก่อน"
+      card with a resume button (steps skip what is done)
+- [x] Cost: tokens + THB per episode and for this month from every cost.json ("at" time per call)
+- [x] Review: scenes with start on the cut, length, beat colour, title_th, note_th; keep/drop
+      switch; drag to reorder (HTML5 drag and drop, saved to edit.json; chapters and clip names follow
+      the new order); "+" adds back a dropped clip in time order without overlaps; total updates live,
+      red outside the target; preview in an HTML5 player (mp4 direct with Range requests, .mkv or an
+      undecodable file -> 480p H.264 proxy of that scene made on demand in work/<ep>/proxy/,
+      preview only, never exported)
+- [x] Export with the edited list -> output paths + Open folder + validate result
+- [x] Tests: tests/test_monitor.py (progress/ETA, timings, cost, ffmpeg cancel, inbox, crash card,
+      SSE, cancel + resume, reorder/add back/export order, preview direct + proxy + Range);
+      Chromium walk-through of every screen with no JS errors (found and fixed: a sticky header
+      covering rows, a fast-job race between the start reply and SSE, the player resetting on edits)
+- [ ] Safari (WebKit) not tested here (only Chromium available); standard APIs only (EventSource,
+      HTML5 drag and drop, <video>, fetch)
+- [ ] Earlier UI ideas still open: video preview of a clip that is not in the cut yet
 
 ## Phase 5 — Excitement
 - [ ] Better excitement scoring (laughs, shouts, game events, co-op reactions)

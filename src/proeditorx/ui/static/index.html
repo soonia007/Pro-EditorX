@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pro-EditorX</title>
+<title>Pro-EditorX Monitor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -227,13 +227,83 @@ details summary { cursor:pointer; color:var(--mut); font-size:12.5px; margin:8px
 ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-thumb { background:#252b38; border-radius:10px; border:2px solid var(--bg); }
 @media (max-width:900px) { .app { grid-template-columns:1fr; } aside { display:none; } .stats, .guide { grid-template-columns:repeat(2,1fr); }
   .seg { grid-template-columns:44px 1fr 62px; } .seg .no, .seg .when { display:none; } .st .t { display:none; } }
+
+/* monitor additions */
+.nav { padding:4px 12px 8px; }
+.nav a { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:11px; color:var(--mut); cursor:pointer; font-weight:500; }
+.nav a:hover { background:var(--surface2); color:var(--text); text-decoration:none; }
+.nav a.on { background:var(--surface2); color:var(--text); border:1px solid var(--line2); }
+.badge { margin-left:auto; min-width:20px; height:20px; border-radius:99px; background:var(--grad); color:#fff; font-size:11.5px;
+         display:grid; place-items:center; padding:0 6px; font-weight:700; }
+.tabs { display:flex; gap:4px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:4px; margin-bottom:18px;
+        position:sticky; top:10px; z-index:6; backdrop-filter:blur(10px); }
+.tabs button { flex:1; border:0; background:transparent; color:var(--mut); padding:9px 12px; border-radius:10px; cursor:pointer;
+               font-weight:600; display:inline-flex; gap:8px; align-items:center; justify-content:center; }
+.tabs button.on { background:var(--grad); color:#fff; box-shadow:0 6px 18px -8px rgba(99,102,241,.9); }
+.tabs button:hover:not(.on) { color:var(--text); background:var(--surface2); }
+.banner { display:grid; gap:10px; margin-bottom:16px; }
+.ncard { display:flex; align-items:center; gap:14px; padding:14px 16px; border-radius:16px; border:1px solid rgba(139,92,246,.45);
+         background:linear-gradient(120deg,rgba(139,92,246,.14),rgba(59,130,246,.08)); box-shadow:var(--shadow); }
+.ncard.resume { border-color:rgba(245,181,68,.45); background:linear-gradient(120deg,rgba(245,181,68,.12),rgba(245,181,68,.03)); }
+.ncard .big { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:var(--grad); color:#fff; flex:none; }
+.ncard.resume .big { background:var(--warn); color:#2a1d00; }
+.ncard b { font-size:15px; }
+.grid-eps { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+.ecard { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:14px 16px; cursor:pointer; transition:.15s; }
+.ecard:hover { border-color:var(--line2); transform:translateY(-1px); }
+.stage { display:grid; grid-template-columns:30px 110px 1fr 70px 110px; gap:14px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line); }
+.stage:last-of-type { border-bottom:0; }
+.stage .si { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:var(--surface3); color:var(--mut); }
+.stage.done .si { background:var(--okbg); color:var(--ok); } .stage.running .si { background:rgba(139,92,246,.18); color:#c4b5fd; }
+.stage.needs_input .si { background:var(--warnbg); color:var(--warn); } .stage.error .si, .stage.cancelled .si { background:var(--badbg); color:var(--bad); }
+.stage .lbl { font-weight:600; } .stage .lbl small { display:block; color:var(--mut); font-weight:400; font-size:12px; }
+.pbar { height:8px; border-radius:99px; background:var(--surface3); overflow:hidden; }
+.pbar div { height:100%; background:var(--grad); transition:width .6s ease; }
+.stage.done .pbar div { background:var(--ok); } .stage.needs_input .pbar div { background:var(--warn); }
+.stage.error .pbar div, .stage.cancelled .pbar div { background:var(--bad); }
+.stage .num2 { font-family:var(--mono); font-size:12.5px; text-align:right; }
+.logbox { margin:12px 0 0; max-height:300px; overflow:auto; padding:10px 14px; font:11.5px/1.55 var(--mono); color:#aab2c5;
+          white-space:pre-wrap; background:rgba(0,0,0,.28); border:1px solid var(--line); border-radius:12px; }
+.rtable { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.rrow { display:grid; grid-template-columns:22px 40px 30px 62px 56px 92px 1fr 40px; gap:10px; align-items:center; padding:8px 12px;
+        border-bottom:1px solid var(--line); background:var(--surface); transition:background .12s; }
+.rrow:last-child { border-bottom:0; } .rrow:hover { background:var(--surface2); }
+.rrow.head { background:var(--surface3); color:var(--mut); font-size:12px; font-weight:600; }
+.rrow { scroll-margin-top:120px; scroll-margin-bottom:20px; }   /* scrolled-to rows land below the sticky tabs + header */
+.rrow.off { opacity:.42; } .rrow.off .tt { text-decoration:line-through; }
+.rrow.drag { opacity:.35; } .rrow.over-top { box-shadow:inset 0 2px 0 var(--a1); } .rrow.over-bot { box-shadow:inset 0 -2px 0 var(--a1); }
+.rrow.playing { background:rgba(139,92,246,.10); }
+.handle { cursor:grab; color:var(--dim); font-size:16px; user-select:none; text-align:center; }
+.handle:active { cursor:grabbing; }
+.rrow .tt { font-weight:500; } .rrow .nt { color:var(--mut); font-size:12px; line-height:1.4; }
+.rrow .mono { color:var(--mut); }
+.beat { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:7px; white-space:nowrap; }
+.beat i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+.player { position:sticky; top:72px; z-index:4; background:var(--surface); border:1px solid var(--line2); border-radius:16px; padding:12px;
+          margin-bottom:14px; box-shadow:var(--shadow); }
+.player video { width:100%; max-height:46vh; border-radius:10px; background:#000; display:block; }
+.pill.bad2 { color:#fecaca; background:var(--badbg); border-color:rgba(240,82,82,.5); font-weight:700; }
+.pill.bad2 .d { background:var(--bad); }
+.tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px; }
+table.ct { width:100%; border-collapse:collapse; font-size:13.5px; }
+table.ct th, table.ct td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); }
+table.ct th { color:var(--mut); font-weight:600; font-size:12px; background:var(--surface3); }
+table.ct td.n { font-family:var(--mono); text-align:right; } table.ct th.n { text-align:right; }
+.droplist .rrow { grid-template-columns:44px 1fr 120px 56px 60px 70px; }
+@media (max-width:900px) { .stage { grid-template-columns:30px 1fr 70px; } .stage .pbar, .stage .eta { display:none; }
+  .rrow { grid-template-columns:22px 40px 1fr 40px; } .rrow .hide-sm { display:none; } .tiles { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
 <body>
+
 <div class="app">
   <aside>
     <div class="brand"><div class="logo"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></div>
-      <div><b>Pro-EditorX</b><small>ตัดคลิปเกมอัตโนมัติ</small></div></div>
+      <div><b>Pro-EditorX</b><small>Monitor · ตัดคลิปเกมอัตโนมัติ</small></div></div>
+    <div class="nav">
+      <a id="navInbox" onclick="showInbox()"><svg class="i"><use href="#i-inbox"/></svg> กล่องรับไฟล์ <span class="badge hide" id="inboxBadge">0</span></a>
+      <a id="navCost" onclick="showCost()"><svg class="i"><use href="#i-coin"/></svg> ค่าใช้จ่าย</a>
+    </div>
     <div class="side-h"><span>ตอนทั้งหมด</span>
       <button class="btn ghost icon" title="เปิดโฟลเดอร์ inbox" onclick="openFolder('inbox')"><svg class="i sm"><use href="#i-folder"/></svg></button></div>
     <div class="eps" id="eps"></div>
@@ -241,11 +311,9 @@ details summary { cursor:pointer; color:var(--mut); font-size:12.5px; margin:8px
       <button class="btn pri icon" title="เพิ่มตอน" onclick="newEpisode()"><svg class="i"><use href="#i-plus"/></svg></button></div>
     <div class="health" id="health"></div>
   </aside>
-  <main id="main"><div class="wrap" id="view"></div></main>
+  <main id="main"><div class="wrap"><div class="banner" id="banner"></div><div id="view"></div></div></main>
 </div>
-
 <div class="toasts" id="toasts"></div>
-<div class="dock hide" id="dock"></div>
 
 <dialog id="dlgSettings">
   <div class="dlg-h">ตั้งค่า</div>
@@ -290,6 +358,11 @@ details summary { cursor:pointer; color:var(--mut); font-size:12.5px; margin:8px
   <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></symbol>
+
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 
 <script>
@@ -328,17 +401,6 @@ function confirmBox(title, body, yes = "เริ่มเลย") {
     dlgConfirm.showModal(); });
 }
 
-// ---------- status / settings
-async function loadStatus() {
-  const s = await api("/api/status");
-  if (s.build && s.build !== BUILD) { location.reload(); return; }   // app was updated: load the new page
-  const show = {ffmpeg: "ffmpeg", GPU: "GPU", Whisper: "Whisper"};
-  $("#health").innerHTML = s.checks.filter(c => show[c.name]).map(c =>
-      `<span class="pill ${c.ok ? "ok" : "bad"}" title="${esc(c.detail + (c.fix ? " — " + c.fix : ""))}"><span class="d"></span>${esc(c.name)}</span>`).join("")
-    + `<span class="pill acc" title="เปลี่ยนได้ที่ ตั้งค่า"><span class="d"></span>${s.mode === "api" ? "Claude API" : "Claude Pro"}</span>`
-    + `<button class="btn ghost icon" style="margin-left:auto" title="ตั้งค่า" onclick="openSettings()">${ic("cog")}</button>`;
-  if (s.busy && !job) { job = s.busy; job.log = []; jobNext = 0; startPoll(); }
-}
 async function openSettings() {
   settings = await api("/api/settings");
   $("#tMin").value = settings.target_minutes[0]; $("#tMax").value = settings.target_minutes[1];
@@ -366,155 +428,6 @@ async function setMode(m) {
   catch (e) { fail(e); }
 }
 
-// ---------- episodes
-function stageText(e) {
-  if (e.running) return "กำลังทำงาน…";
-  if (e.exported) return `${e.final_min ?? "?"} นาที · พร้อมเข้า DaVinci`;
-  if (e.selected) return `${e.final_min ?? "?"} นาที · รอ export`;
-  if (e.analyzed) return "รอเลือกฉาก";
-  if (e.files) return `${e.files} ไฟล์${e.hours ? " · " + e.hours + " ชม." : ""} · รอวิเคราะห์`;
-  return "ยังไม่มีวิดีโอ";
-}
-async function loadEps() {
-  eps = await api("/api/episodes");
-  $("#eps").innerHTML = eps.map(e => `<div class="ep ${e.name === cur ? "sel" : ""}" onclick="selectEp('${esc(e.name)}')">
-      <div class="ep-top"><span class="ep-name">${esc(e.name)}</span>${e.running ? `<span class="spin" style="width:13px;height:13px;border-width:2px"></span>` : ""}</div>
-      <div class="ep-sub">${esc(e.title || stageText(e))}</div>
-      <div class="prog"><i class="${e.files ? "on" : ""}"></i><i class="${e.running && !e.analyzed ? "run" : e.analyzed ? "on" : ""}"></i>
-        <i class="${e.selected ? "on" : ""}"></i><i class="${e.exported ? "on" : ""}"></i></div></div>`).join("")
-    || `<p class="small mut" style="padding:8px">ยังไม่มีตอน เพิ่มตอนแรกด้านล่าง</p>`;
-}
-async function newEpisode() {
-  const n = $("#newEp").value.trim(); if (!n) return $("#newEp").focus();
-  try { await post("/api/episodes", {name: n}); $("#newEp").value = ""; await loadEps(); selectEp(n); toast(`เพิ่มตอน ${n} แล้ว`); }
-  catch (e) { fail(e); }
-}
-function selectEp(n) { if (n !== cur) { clipsOpen = false; clipFilter = "all"; } cur = n; loadEps(); loadEp(n); }
-const openFolder = (where, ep) => post("/api/open", {where, ep}).catch(fail);
-
-async function loadEp(n) {
-  epData = await api("/api/episodes/" + encodeURIComponent(n));
-  render();
-  if (epData.analyzed && epData.mode === "manual" && !epData.selected && !(job && job.state === "running")) loadManual();
-}
-
-function stepState(e) {
-  const done = [e.files > 0, e.analyzed, e.selected, e.selected, e.exported];
-  const curIdx = done.findIndex(d => !d);
-  return {done, cur: curIdx < 0 ? -1 : curIdx};
-}
-
-function render() {
-  const e = epData, running = job && job.state === "running", ss = stepState(e);
-  const ed = e.edit, segs = ed ? ed.segments : [];
-  const onSec = segs.filter(s => !s.skip).reduce((a, s) => a + s.e - s.s, 0);
-  const names = ["วิดีโอ", "วิเคราะห์", "เลือกฉาก", "ตรวจฉาก", "Export"];
-  const cls = i => (ss.done[i] ? "done" : "") + (ss.cur === i ? " cur" : "");
-  const modeTxt = e.mode === "api" ? "Claude API" : "Claude Pro";
-  const inRange = onSec / 60 >= e.target[0] && onSec / 60 <= e.target[1];
-  $("#view").innerHTML = `
-  <div class="hero">
-    <div class="grow"><div class="kicker"><span class="pill">${esc(e.name)}</span><span>เป้าหมาย ${e.target[0]}–${e.target[1]} นาที</span>
-      <span>·</span><span>เลือกฉากด้วย ${modeTxt}</span><a href="#" onclick="openSettings();return false">เปลี่ยน</a></div>
-      <h1>${esc(ed ? ed.title_th : e.name)}</h1>${ed && (ed.thumbnail_idea_th || ed.summary_th) ? `<div class="mut small" style="margin-top:6px;max-width:760px">${ed.thumbnail_idea_th
-        ? "🖼️ ไอเดียภาพปก: " + esc(ed.thumbnail_idea_th) : esc(ed.summary_th)}</div>` : ""}</div>
-    <button class="btn pri lg" ${running || !e.files ? "disabled" : ""} onclick="runAll()">${ic("play")} ทำทั้งหมด</button>
-  </div>
-
-  <div class="stats">
-    <div class="stat"><div class="k">${ic("film", "sm")} วิดีโอต้นฉบับ</div><div class="v">${e.hours ? e.hours : "–"}<small>ชม.</small></div></div>
-    <div class="stat"><div class="k">${ic("spark", "sm")} ช่วงที่น่าสนใจ</div><div class="v">${e.candidates ?? "–"}<small>ช่วง</small></div></div>
-    <div class="stat"><div class="k">${ic("clock", "sm")} ความยาวตอน</div><div class="v">${ed ? (onSec / 60).toFixed(1) : "–"}<small>นาที</small></div></div>
-    <div class="stat"><div class="k">${ic("coin", "sm")} ค่าใช้จ่าย Claude</div><div class="v">${e.mode === "manual" ? "ฟรี<small>Claude Pro</small>" : (e.cost_thb != null ? e.cost_thb + "<small>บาท</small>" : "–")}</div></div>
-  </div>
-
-  <div class="stepper">${names.map((n, i) => `${i ? `<div class="st-line ${ss.done[i - 1] ? "done" : ""}"></div>` : ""}
-    <div class="st ${cls(i)}" onclick="document.getElementById('c${i}').scrollIntoView({behavior:'smooth'})">
-      <span class="n">${ss.done[i] ? ic("check", "sm") : i + 1}</span><span class="t">${n}</span></div>`).join("")}</div>
-
-  <div class="card ${cls(0)}" id="c0">
-    <div class="card-h"><div class="ic">${ss.done[0] ? ic("check") : ic("film")}</div>
-      <div class="grow"><h2>วิดีโอ</h2><p>${e.file_list.length ? `${e.file_list.length} ไฟล์ · รวม ${e.hours} ชม. · เรียงตามชื่อไฟล์ = ลำดับในตอน` : "เพิ่มไฟล์ที่อัดจาก OBS (.mkv / .mp4)"}</p></div>
-      <button class="btn ghost" onclick="openFolder('inbox','${esc(e.name)}')">${ic("folder", "sm")} เปิดโฟลเดอร์</button></div>
-    <div class="card-b">
-      ${e.file_list.length ? `<div class="files">${e.file_list.map(f => `<div class="file"><span class="ic">${ic("film", "sm")}</span>
-        <span>${esc(f.name)}</span><span class="mono mut">${fmt(f.dur)}</span><span class="mono dim">${f.gb} GB</span></div>`).join("")}</div>` : ""}
-      <div class="drop" id="drop" onclick="$('#pick').click()"><div class="big">${ic("upload")}</div>
-        <div><b style="color:var(--text)">ลากไฟล์มาวาง</b> หรือคลิกเพื่อเลือกไฟล์</div><div class="small dim">ไฟล์จะถูก copy ไปไว้ใน inbox/${esc(e.name)}/</div>
-        <input type="file" id="pick" multiple accept=".mkv,.mp4" class="hide" onchange="uploadFiles(this.files)">
-        <div id="up" class="hide" style="margin-top:10px"><div class="small" id="upName"></div><div class="bar"><div id="upBar"></div></div></div></div>
-    </div></div>
-
-  <div class="card ${cls(1)}" id="c1">
-    <div class="card-h"><div class="ic">${ss.done[1] ? ic("check") : ic("wave")}</div>
-      <div class="grow"><h2>วิเคราะห์</h2><p>ถอดเสียงพูดภาษาไทย + หาช่วงที่มีเสียงตื่นเต้น หัวเราะ ตะโกน</p></div>
-      <button class="btn ${ss.cur === 1 ? "pri" : ""}" ${running || !e.files ? "disabled" : ""} onclick="startJob('analyze')">${e.analyzed ? ic("redo", "sm") + " วิเคราะห์ใหม่" : ic("play", "sm") + " เริ่มวิเคราะห์"}</button></div>
-    <div class="card-b">${e.analyzed ? `<div class="callout ok">${ic("check", "sm")}<div class="grow">เสร็จแล้ว · เจอ <b>${e.candidates}</b> ช่วงที่น่าสนใจ</div>
-        <button class="btn" style="padding:4px 12px" onclick="toggleClips()">${ic("list", "sm")} <span id="clipBtn">${clipsOpen ? "ซ่อนรายการ" : "ดูรายการทั้งหมด"}</span></button></div>
-        <div id="clipList" class="${clipsOpen ? "" : "hide"}"></div>`
-      : `<div class="callout info">${ic("clock", "sm")} ใช้การ์ดจอประมาณ ${e.analyze_min} นาที (เปิดหน้านี้ทิ้งไว้ได้)</div>`}</div></div>
-
-  <div class="card ${cls(2)}" id="c2">
-    <div class="card-h"><div class="ic">${ss.done[2] ? ic("check") : ic("spark")}</div>
-      <div class="grow"><h2>เลือกฉากด้วย Claude</h2><p>${e.mode === "api"
-        ? "Claude API ให้คะแนนทุกช่วง แล้วเรียงเป็นเรื่องให้อัตโนมัติ · เสียค่า API เล็กน้อย"
-        : "copy ข้อความไปถาม Claude Pro ใน claude.ai 2 รอบ แล้ววางคำตอบกลับมา · ไม่เสียค่า API"}</p></div>
-      <div class="modesw" title="เลือกวิธีเลือกฉาก">
-        <button class="${e.mode === "manual" ? "on" : ""}" ${running ? "disabled" : ""} onclick="setMode('manual')">${ic("spark", "sm")} Claude Pro</button>
-        <button class="${e.mode === "api" ? "on" : ""}" ${running ? "disabled" : ""} onclick="setMode('api')">${ic("coin", "sm")} Claude API</button></div>
-      ${e.selected ? `<button class="btn ghost" ${running || (e.mode === "api" && !e.api_key) ? "disabled" : ""} onclick="${e.mode === "api" ? "startSelectApi()" : "resetManual()"}">${ic("redo", "sm")} เลือกใหม่</button>` : ""}</div>
-    <div class="card-b">
-    ${e.mode === "api" && !e.api_key ? `<div class="callout warn">${ic("alert", "sm")}<div><b>ยังไม่มี API key ในเครื่อง</b><br>
-        สร้าง key ที่ console.anthropic.com (เติมเครดิตก่อน) แล้วรันใน cmd: <span class="mono">setx ANTHROPIC_API_KEY "sk-ant-…"</span>
-        จากนั้นปิดหน้าต่างดำแล้วเปิด ProEditorX.bat ใหม่ · หรือ <a href="#" onclick="setMode('manual');return false">ใช้ Claude Pro แทน</a></div></div>` : ""}
-    ${!e.analyzed ? `<div class="callout info">${ic("alert", "sm")} ต้องวิเคราะห์ก่อน</div>`
-      : e.selected ? `<div class="callout ok">${ic("check", "sm")} เลือกแล้ว ${segs.length} ฉาก · ดูและปรับได้ในขั้นตรวจฉาก · กด "เลือกใหม่" เพื่อเลือกด้วยโหมดที่เลือกอยู่</div>`
-      : e.mode === "api" ? `<div class="row"><button class="btn" onclick="estimate()" ${running ? "disabled" : ""}>${ic("coin", "sm")} ประเมินค่าใช้จ่าย</button>
-          <button class="btn pri" ${running || !e.api_key ? "disabled" : ""} onclick="startSelectApi()">${ic("spark", "sm")} เริ่มเลือกฉาก</button>
-          <span id="est" class="small mut"></span></div>`
-      : `<div id="manual"><div class="small mut">กำลังเตรียมข้อความ…</div></div>`}
-    </div></div>
-
-  <div class="card ${cls(3)}" id="c3">
-    <div class="card-h"><div class="ic">${ss.done[3] ? ic("check") : ic("list")}</div>
-      <div class="grow"><h2>ตรวจฉาก</h2><p>ปิดสวิตช์ = ตัดฉากนั้นทิ้ง แล้วกด Export ใหม่</p></div>
-      ${ed ? `<span class="pill ${inRange ? "ok" : "warn"}"><span class="d"></span><span id="tot">${(onSec / 60).toFixed(1)}</span> นาที · ${segs.filter(s => !s.skip).length}/${segs.length} ฉาก</span>` : ""}</div>
-    <div class="card-b">${ed ? `
-      <div class="compo">${segs.map(s => `<div title="${esc(s.i + ". " + s.title_th + " (" + fmt(s.e - s.s) + ")")}" onclick="document.getElementById('sg${s.i}').scrollIntoView({behavior:'smooth',block:'center'})"
-        style="flex:${(s.e - s.s).toFixed(1)};background:${(ROLE[roleOf(s)] || ["#64748b"])[0]};opacity:${s.skip ? .18 : 1}"></div>`).join("")}</div>
-      <div class="legend">${Object.entries(ROLE).filter(([k]) => segs.some(s => roleOf(s) === k)).map(([k, v]) => `<span><i style="background:${v[0]}"></i>${v[1]}</span>`).join("")}</div>
-      ${ed.warnings.length ? `<details><summary>${ic("alert", "sm")} ข้อสังเกต ${ed.warnings.length} ข้อ</summary><div class="callout warn" style="display:block">${ed.warnings.map(esc).join("<br>")}</div></details>` : ""}
-      ${(ed.chapters_t || []).length ? `<details open><summary>Chapters สำหรับ YouTube (${ed.chapters_t.length}) · เวลาตามการตัดจริง</summary>
-        <div class="files mono" style="padding:8px 14px;font-size:12.5px;line-height:1.8">${ed.chapters_t.map(c => `<div><span class="mut">${esc(c.t)}</span> ${esc(c.title_th)}</div>`).join("")}</div></details>` : ""}
-      <div class="segs">${segs.map(s => { const r = ROLE[roleOf(s)] || ["#64748b", s.role]; return `
-        <div class="seg ${s.skip ? "off" : ""}" id="sg${s.i}">
-          <label class="sw"><input type="checkbox" ${s.skip ? "" : "checked"} onchange="toggleSeg(${s.i}, !this.checked)"><span></span></label>
-          <span class="no">${String(s.i).padStart(2, "0")}</span>
-          <div><div class="tt"><span class="role" style="background:${r[0]}26;color:${r[0]}">${esc(r[1])}</span>${esc(s.title_th)}</div>
-            <div class="rs">${esc(s.reason)}</div></div>
-          <div class="when">${esc((ed.files[s.f] || {}).name || s.f)}<br>${fmt(s.ls)} → ${fmt(s.le)}</div>
-          <div class="du">${fmt(s.e - s.s)}</div></div>`; }).join("")}</div>`
-      : `<div class="callout info">${ic("alert", "sm")} รอเลือกฉาก</div>`}</div></div>
-
-  <div class="card ${cls(4)}" id="c4">
-    <div class="card-h"><div class="ic">${ss.done[4] ? ic("check") : ic("export")}</div>
-      <div class="grow"><h2>Export ไป DaVinci Resolve</h2><p>ไทม์ไลน์ .fcpxml + ซับ .srt + marker สี + ข้อความ YouTube · ไม่ render วิดีโอใหม่</p></div>
-      <button class="btn ghost" onclick="openFolder('output')">${ic("folder", "sm")} เปิดโฟลเดอร์</button>
-      <button class="btn ${e.selected && !e.exported ? "pri" : ""}" ${running || !e.selected ? "disabled" : ""} onclick="startJob('export')">${ic("export", "sm")} ${e.exported ? "Export ใหม่" : "Export"}</button></div>
-    <div class="card-b">${e.outputs.length ? `
-      <div class="files">${e.outputs.map(p => `<div class="file" style="grid-template-columns:28px 1fr"><span class="ic">${ic("check", "sm")}</span><span class="mono">${esc(p)}</span></div>`).join("")}</div>
-      <div class="guide">
-        <div class="g"><b><span class="k">1</span>ไทม์ไลน์</b>File › Import › Timeline… เลือก <b>.fcpxml</b></div>
-        <div class="g"><b><span class="k">2</span>ซับ</b>File › Import › Subtitle… เลือก <b>.srt</b> แล้วลากวางต้นไทม์ไลน์</div>
-        <div class="g"><b><span class="k">3</span>Marker สี</b>คลิกขวาไทม์ไลน์ใน Media Pool › Timelines › Import › Timeline Markers from EDL… เลือก <b>_markers.edl</b></div>
-        <div class="g"><b><span class="k">4</span>YouTube</b>ชื่อตอน, ไอเดียภาพปก, chapters อยู่ใน <b>_youtube.txt</b></div></div>
-      <div class="small dim">วิดีโอต้องอยู่ที่เดิมใน inbox (ไทม์ไลน์ลิงก์ไปที่ไฟล์โดยตรง ไม่มีการ render ใหม่) ·
-        ถ้า DaVinci เปิด .fcpxml ไม่ได้ ใช้ไฟล์ _fcpxml1.9 แทน · ขั้นตอนละเอียด: docs/davinci_import.md</div>`
-      : `<div class="small mut">ยังไม่ได้ export</div>`}</div></div>`;
-  wireDrop();
-  if (clipsOpen && e.analyzed) loadClips();
-}
-
 // ---------- upload
 function wireDrop() {
   const d = $("#drop"); if (!d) return;
@@ -537,59 +450,6 @@ async function uploadFiles(files) {
   }
   if (n) toast(`เพิ่มวิดีโอ ${n} ไฟล์แล้ว`);
   loadEps(); loadEp(cur);
-}
-
-// ---------- jobs
-async function startJob(kind, force) {
-  const e = epData;
-  if (kind === "analyze" && !await confirmBox("เริ่มวิเคราะห์?",
-      `วิดีโอ ${e.hours} ชม. จะใช้การ์ดจอประมาณ <b>${e.analyze_min} นาที</b> ระหว่างนี้เครื่องจะทำงานหนัก` +
-      (e.analyzed ? `<label class="row small" style="margin-top:12px"><input type="checkbox" id="forceChk" style="accent-color:#8b5cf6"> ทำใหม่ทั้งหมด (ปกติจะข้ามขั้นที่เสร็จแล้ว)</label>` : ""))) return;
-  if (kind === "analyze" && $("#forceChk")) force = $("#forceChk").checked;
-  try { job = await post("/api/jobs", {ep: cur, kind, force: !!force}); job.log = []; jobNext = 0; dockOpen = false; startPoll(); render(); }
-  catch (err) { fail(err); }
-}
-async function runAll() {
-  const e = epData;
-  const extra = e.mode === "api" ? "ขั้นเลือกฉากจะเรียก Claude API (เสียค่าใช้จ่ายเล็กน้อย)" : "ถึงขั้นเลือกฉาก จะหยุดรอให้คุณ copy-paste กับ Claude Pro";
-  if (!await confirmBox("ทำทั้งหมด?", `วิเคราะห์ (${e.analyzed ? "ข้าม: ทำไว้แล้ว" : "ประมาณ " + e.analyze_min + " นาที"}) → เลือกฉาก → export<br><span class="mut small">${extra}</span>`)) return;
-  try { job = await post("/api/jobs", {ep: cur, kind: "run"}); job.log = []; jobNext = 0; startPoll(); render(); }
-  catch (err) { fail(err); }
-}
-function startPoll() { clearInterval(poll); poll = setInterval(pollJob, 1000); pollJob(); }
-async function pollJob() {
-  if (!job) return;
-  let v; try { v = await api(`/api/jobs/${job.id}?since=${jobNext}`); } catch { return; }
-  Object.assign(job, {state: v.state, message: v.message, steps: v.steps, elapsed: v.elapsed, ep: v.ep, kind: v.kind});
-  job.log = (job.log || []).concat(v.log); jobNext = v.next;
-  showDock();
-  if (v.state !== "running") {
-    clearInterval(poll); poll = null; loadEps();
-    if (v.state === "done") toast(`${JOBNAME[v.kind] || v.kind} ${v.ep} เสร็จแล้ว`);
-    if (v.state === "error") toast("ผิดพลาด: " + v.message, "bad");
-    if (v.state === "needs_input") toast("ถึงขั้นเลือกฉาก: copy-paste กับ Claude Pro", "warn");
-    if (cur === v.ep) await loadEp(cur);
-    if (v.state === "done") setTimeout(() => { if (job && job.state === "done") $("#dock").classList.add("hide"); }, 6000);
-  }
-}
-function showDock() {
-  const d = $("#dock"); if (!job) return;
-  d.classList.remove("hide");
-  const st = job.state, last = (job.log || []).slice(-1)[0] || "";
-  const head = {running: `<span class="spin"></span>`, done: `<span style="color:var(--ok)">${ic("check")}</span>`,
-                error: `<span style="color:var(--bad)">${ic("alert")}</span>`, needs_input: `<span style="color:var(--warn)">${ic("alert")}</span>`}[st];
-  const sub = st === "running" ? esc(last.replace(/^\d\d:\d\d:\d\d /, "")) : st === "done" ? "เสร็จแล้ว" :
-              st === "needs_input" ? "รอคุณ copy-paste กับ Claude (ขั้นเลือกฉาก)" : esc(job.message);
-  const pre = d.querySelector("pre"); const atEnd = !pre || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 10;
-  d.innerHTML = `<div class="dock-h" onclick="dockOpen=!dockOpen;showDock()">${head}
-      <div class="grow" style="min-width:0"><div><b>${JOBNAME[job.kind] || job.kind}</b> <span class="mut">${esc(job.ep)}</span>
-        <span class="mono mut" style="float:right">${fmt(job.elapsed || 0)}</span></div>
-        <div class="small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div></div>
-      ${st !== "running" ? `<button class="btn ghost icon" onclick="event.stopPropagation();$('#dock').classList.add('hide')">${ic("x", "sm")}</button>` : ""}</div>
-    ${st === "running" ? `<div class="indet"><div></div></div>` : ""}
-    ${dockOpen ? `<div class="steps">${(job.steps || []).map(r => `<div><span class="n">${esc(r[0])}</span><span class="mono">${fmt(r[1])}</span><span class="mut">${esc(r[2])}</span></div>`).join("")}</div>
-      <pre>${esc((job.log || []).join("\n"))}${st === "error" ? "\n\n✗ " + esc(job.message) : ""}</pre>` : ""}`;
-  const np = d.querySelector("pre"); if (np && atEnd) np.scrollTop = np.scrollHeight;
 }
 
 // ---------- select: API
@@ -708,19 +568,429 @@ async function loadClips() {
       || `<div class="clip"><span></span><span class="mut small">ไม่มีช่วงในตัวกรองนี้</span></div>`}</div>`;
 }
 
-// ---------- review
-async function toggleSeg(i, skip) {
-  try { await post(`/api/episodes/${encodeURIComponent(cur)}/segments/${i}`, {skip});
-        epData.edit.segments.find(x => x.i === i).skip = skip; epData.exported = false; render(); loadEps(); }
-  catch (e) { fail(e); }
+
+let view = "inbox", tab = "run", inboxData = {new: [], interrupted: []}, seenNew = new Set(), dropOpen = false, dragI = null, playingI = null;
+let costCache = null;
+const STAGE_LABEL = {analyze: ["วิเคราะห์", "ถอดเสียง + หาช่วงมันส์"], select: ["เลือกฉาก", "Claude ให้คะแนน + เรียงเรื่อง"],
+                     export: ["Export", "ไทม์ไลน์ DaVinci + ซับ"]};
+const fmtEta = s => s == null ? "" : s < 60 ? `~${Math.max(1, Math.round(s))} วิ` : `~${fmt(s)}`;
+
+// ---------- status
+async function loadStatus() {
+  const s = await api("/api/status");
+  if (s.build && s.build !== BUILD) { location.reload(); return; }      // app was updated: load the new page
+  const show = {ffmpeg: "ffmpeg", GPU: "GPU", Whisper: "Whisper"};
+  $("#health").innerHTML = s.checks.filter(c => show[c.name]).map(c =>
+      `<span class="pill ${c.ok ? "ok" : "bad"}" title="${esc(c.detail + (c.fix ? " — " + c.fix : ""))}"><span class="d"></span>${esc(c.name)}</span>`).join("")
+    + `<span class="pill acc" title="เปลี่ยนได้ที่ ตั้งค่า"><span class="d"></span>${s.mode === "api" ? "Claude API" : "Claude Pro"}</span>`
+    + `<button class="btn ghost icon" style="margin-left:auto" title="ตั้งค่า" onclick="openSettings()">${ic("cog")}</button>`;
 }
 
-function emptyView() {
-  $("#view").innerHTML = `<div class="empty"><div class="big">${ic("film")}</div><h2 style="color:var(--text);margin:0 0 6px">เริ่มจากเพิ่มตอนแรก</h2>
-    <div>พิมพ์ชื่อตอนที่ช่องซ้ายล่าง เช่น ep01 แล้วกด + จากนั้นลากไฟล์วิดีโอมาวาง</div></div>`;
+// ---------- episodes list
+function stageText(e) {
+  if (e.running) return "กำลังทำงาน…";
+  if (e.exported) return `${e.final_min ?? "?"} นาที · พร้อมเข้า DaVinci`;
+  if (e.selected) return `${e.final_min ?? "?"} นาที · รอ export`;
+  if (e.analyzed) return "รอเลือกฉาก";
+  if (e.files) return `${e.files} ไฟล์${e.hours ? " · " + e.hours + " ชม." : ""} · รอเริ่ม`;
+  return "ยังไม่มีวิดีโอ";
 }
-loadStatus(); loadEps().then(() => { if (eps.length) selectEp(eps[0].name); else emptyView(); });
-setInterval(() => { if (!poll) { loadStatus(); loadEps(); } }, 15000);
+async function loadEps() {
+  eps = await api("/api/episodes");
+  $("#eps").innerHTML = eps.map(e => `<div class="ep ${view === "ep" && e.name === cur ? "sel" : ""}" onclick="selectEp('${esc(e.name)}')">
+      <div class="ep-top"><span class="ep-name">${esc(e.name)}</span>${e.running ? `<span class="spin" style="width:13px;height:13px;border-width:2px"></span>` : ""}</div>
+      <div class="ep-sub">${esc(e.title || stageText(e))}</div>
+      <div class="prog"><i class="${e.files ? "on" : ""}"></i><i class="${e.running && !e.analyzed ? "run" : e.analyzed ? "on" : ""}"></i>
+        <i class="${e.selected ? "on" : ""}"></i><i class="${e.exported ? "on" : ""}"></i></div></div>`).join("")
+    || `<p class="small mut" style="padding:8px">ยังไม่มีตอน · copy โฟลเดอร์วิดีโอเข้า inbox หรือเพิ่มตอนด้านล่าง</p>`;
+  if (view === "inbox") renderInbox();
+}
+async function newEpisode() {
+  const n = $("#newEp").value.trim(); if (!n) return $("#newEp").focus();
+  try { await post("/api/episodes", {name: n}); $("#newEp").value = ""; await loadEps(); selectEp(n); toast(`เพิ่มตอน ${n} แล้ว`); }
+  catch (e) { fail(e); }
+}
+const openFolder = (where, ep) => post("/api/open", {where, ep}).catch(fail);
+function setNav() {
+  $("#navInbox").classList.toggle("on", view === "inbox"); $("#navCost").classList.toggle("on", view === "cost");
+  document.querySelectorAll(".ep").forEach(el => el.classList.toggle("sel", view === "ep" && el.querySelector(".ep-name").textContent === cur));
+}
+function selectEp(n, t) {
+  if (n !== cur) { clipsOpen = false; clipFilter = "all"; dropOpen = false; playingI = null; }
+  cur = n; view = "ep"; if (t) tab = t; setNav(); renderBanner(); loadEp(n);
+}
+async function loadEp(n) {
+  epData = await api("/api/episodes/" + encodeURIComponent(n));
+  if (view !== "ep" || cur !== n) return;
+  renderEp();
+  if (tab === "run" && epData.analyzed && epData.mode === "manual" && !epData.selected && !(job && job.state === "running" && job.ep === n)) loadManual();
+}
+
+// ---------- inbox (polled every 5 s; nothing heavy starts without a click)
+async function pollInbox() {
+  try { inboxData = await api("/api/inbox"); } catch { return; }
+  const n = inboxData.new.length + inboxData.interrupted.length;
+  $("#inboxBadge").textContent = n; $("#inboxBadge").classList.toggle("hide", !n);
+  for (const x of inboxData.new) if (!seenNew.has(x.ep)) { seenNew.add(x.ep); if (!x.copying) toast(`พบไฟล์ใหม่: ${x.ep}`); }
+  if (view === "inbox") renderInbox(); else renderBanner();
+}
+function newCard(x) {
+  return `<div class="ncard"><div class="big">${ic("film")}</div>
+    <div class="grow"><b>พบไฟล์ใหม่: ${esc(x.ep)} (${x.files} ไฟล์, ${x.copying ? "กำลัง copy…" : esc(x.dur_txt)}) เริ่มเลยไหม?</b>
+      <div class="small mut">${x.gb} GB · วิเคราะห์ → เลือกฉาก → Export ${x.copying ? "· รอให้ copy ไฟล์เสร็จก่อน" : ""}</div></div>
+    <button class="btn ghost" onclick="later('${esc(x.ep)}')">ไว้ทีหลัง</button>
+    <button class="btn pri" ${x.copying || (job && job.state === "running") ? "disabled" : ""} onclick="startEpisode('${esc(x.ep)}')">${ic("play", "sm")} เริ่ม</button></div>`;
+}
+function resumeCard(x) {
+  return `<div class="ncard resume"><div class="big">${ic("redo")}</div>
+    <div class="grow"><b>งานค้างจากครั้งก่อน: ${esc(x.ep)}</b>
+      <div class="small mut">${esc(x.kind === "run" ? "ทำทั้งหมด" : x.kind)} เริ่มเมื่อ ${esc(x.started.replace("T", " "))} · โปรแกรมปิดไปก่อนเสร็จ ทำต่อได้จากขั้นที่ค้าง</div></div>
+    <button class="btn ghost" onclick="later('${esc(x.ep)}')">ไม่ต้อง</button>
+    <button class="btn pri" ${job && job.state === "running" ? "disabled" : ""} onclick="startEpisode('${esc(x.ep)}', '${esc(x.kind)}')">${ic("play", "sm")} ทำต่อ</button></div>`;
+}
+function renderBanner() {
+  const b = $("#banner");
+  b.innerHTML = view === "inbox" ? "" : inboxData.interrupted.map(resumeCard).join("") + inboxData.new.map(newCard).join("");
+}
+async function later(ep) { try { await post(`/api/inbox/${encodeURIComponent(ep)}/later`); pollInbox(); } catch (e) { fail(e); } }
+async function startEpisode(ep, kind = "run") {
+  try { started(await post("/api/jobs", {ep, kind})); toast(`เริ่ม ${ep} แล้ว`); await pollInbox(); loadEps(); selectEp(ep, "run"); }
+  catch (e) { fail(e); }
+}
+function showInbox() { view = "inbox"; setNav(); renderBanner(); renderInbox(); }
+function renderInbox() {
+  if (view !== "inbox") return;
+  const running = job && job.state === "running" ? job : null;
+  $("#view").innerHTML = `
+    <div class="hero"><div class="grow"><div class="kicker">ดูโฟลเดอร์ inbox ทุก 5 วินาที · ไม่เริ่มงานหนักเองจนกว่าคุณจะกด</div>
+      <h1>กล่องรับไฟล์</h1></div>
+      <button class="btn ghost" onclick="openFolder('inbox')">${ic("folder", "sm")} เปิดโฟลเดอร์ inbox</button></div>
+    ${running ? `<div class="ncard" style="cursor:pointer" onclick="selectEp('${esc(running.ep)}','run')"><span class="spin"></span>
+      <div class="grow"><b>กำลังทำ: ${esc(running.ep)} · ${running.pct}%</b><div class="small mut">${esc(running.step || "")} · เหลือ ${fmtEta(running.eta) || "?"}</div></div>
+      <button class="btn">ดูความคืบหน้า</button></div>` : ""}
+    <div class="banner">${inboxData.interrupted.map(resumeCard).join("")}${inboxData.new.map(newCard).join("")}</div>
+    ${!inboxData.new.length && !inboxData.interrupted.length && !running ? `<div class="callout info">${ic("inbox", "sm")}
+      <div>ยังไม่มีไฟล์ใหม่ · วิธีเพิ่มตอน: สร้างโฟลเดอร์ใน <b>inbox</b> (เช่น <span class="mono">inbox/ep02</span>) แล้ว copy วิดีโอ .mkv / .mp4 ลงไป
+      เดี๋ยวการ์ด "พบไฟล์ใหม่" จะขึ้นที่นี่</div></div>` : ""}
+    <div class="side-h" style="padding:18px 0 8px">ตอนทั้งหมด</div>
+    <div class="grid-eps">${eps.map(e => `<div class="ecard" onclick="selectEp('${esc(e.name)}')">
+      <div class="row"><b>${esc(e.name)}</b>${e.running ? `<span class="spin" style="width:13px;height:13px;border-width:2px"></span>` : ""}</div>
+      <div class="ep-sub">${esc(e.title || stageText(e))}</div>
+      <div class="prog"><i class="${e.files ? "on" : ""}"></i><i class="${e.analyzed ? "on" : ""}"></i><i class="${e.selected ? "on" : ""}"></i><i class="${e.exported ? "on" : ""}"></i></div></div>`).join("")}</div>`;
+}
+
+// ---------- cost
+async function showCost() {
+  view = "cost"; setNav(); renderBanner();
+  $("#view").innerHTML = `<div class="small mut">กำลังโหลด…</div>`;
+  const d = await api("/api/cost"); costCache = d;
+  const m = d.month_total, tok = m.input + m.output + m.cache_read + m.cache_write;
+  $("#view").innerHTML = `
+    <div class="hero"><div class="grow"><div class="kicker">tokens และค่าใช้จ่ายจาก cost.json ของทุกตอน · 1 USD = ${d.thb_per_usd} บาท</div><h1>ค่าใช้จ่าย Claude</h1></div></div>
+    ${d.mode === "manual" ? `<div class="callout info">${ic("alert", "sm")}<div>ตอนนี้เลือกฉากด้วย <b>Claude Pro</b> (copy-paste): ไม่มีค่า API · ตัวเลขด้านล่างนับเฉพาะครั้งที่ใช้ Claude API</div></div>` : ""}
+    <div class="tiles">
+      <div class="stat"><div class="k">${ic("coin", "sm")} เดือนนี้ (${esc(d.month)})</div><div class="v">${m.thb.toFixed(2)}<small>บาท</small></div></div>
+      <div class="stat"><div class="k">USD เดือนนี้</div><div class="v">$${m.usd.toFixed(3)}</div></div>
+      <div class="stat"><div class="k">tokens เดือนนี้</div><div class="v">${tok.toLocaleString()}</div></div>
+      <div class="stat"><div class="k">จำนวนครั้งที่เรียก API</div><div class="v">${m.calls}</div></div></div>
+    <div class="card"><div class="card-h"><div class="grow"><h2>แยกตามตอน</h2><p>input ${m.input.toLocaleString()} · output ${m.output.toLocaleString()} · cache อ่าน ${m.cache_read.toLocaleString()} · cache เขียน ${m.cache_write.toLocaleString()} (เดือนนี้)</p></div></div>
+      <div class="card-b">${d.episodes.length ? `<table class="ct"><tr><th>ตอน</th><th class="n">เดือนนี้ (บาท)</th><th class="n">รวมทั้งหมด (บาท)</th><th class="n">USD</th><th class="n">tokens</th><th class="n">ครั้ง</th></tr>
+        ${d.episodes.map(e => `<tr><td><a href="#" onclick="selectEp('${esc(e.ep)}');return false">${esc(e.ep)}</a></td><td class="n">${e.month_thb.toFixed(2)}</td>
+          <td class="n">${e.thb.toFixed(2)}</td><td class="n">${e.usd.toFixed(4)}</td><td class="n">${e.tokens.toLocaleString()}</td><td class="n">${e.calls}</td></tr>`).join("")}</table>`
+        : `<div class="small mut">ยังไม่เคยเรียก Claude API</div>`}</div></div>`;
+}
+
+// ---------- episode view
+function renderEp() {
+  const e = epData, ed = e.edit, segs = ed ? ed.segments : [];
+  const onSec = segs.filter(s => !s.skip).reduce((a, s) => a + s.e - s.s, 0);
+  $("#view").innerHTML = `
+  <div class="hero"><div class="grow"><div class="kicker"><span class="pill">${esc(e.name)}</span><span>เป้าหมาย ${e.target[0]}–${e.target[1]} นาที</span>
+      <span>·</span><span>เลือกฉากด้วย ${e.mode === "api" ? "Claude API" : "Claude Pro"}</span><a href="#" onclick="openSettings();return false">ตั้งค่า</a></div>
+    <h1>${esc(ed ? ed.title_th : e.name)}</h1>${ed && ed.thumbnail_idea_th ? `<div class="mut small" style="margin-top:6px">🖼️ ไอเดียภาพปก: ${esc(ed.thumbnail_idea_th)}</div>` : ""}</div></div>
+  <div class="stats">
+    <div class="stat"><div class="k">${ic("film", "sm")} วิดีโอต้นฉบับ</div><div class="v">${e.hours || "–"}<small>ชม.</small></div></div>
+    <div class="stat"><div class="k">${ic("spark", "sm")} ช่วงที่น่าสนใจ</div><div class="v">${e.candidates ?? "–"}<small>ช่วง</small></div></div>
+    <div class="stat"><div class="k">${ic("clock", "sm")} ความยาวตอน</div><div class="v" id="statLen">${ed ? (onSec / 60).toFixed(1) : "–"}<small>นาที</small></div></div>
+    <div class="stat"><div class="k">${ic("coin", "sm")} ค่าใช้จ่ายตอนนี้</div><div class="v" id="statCost">${e.mode === "manual" && !e.cost_thb ? "ฟรี<small>Claude Pro</small>" : (e.cost_thb != null ? e.cost_thb + "<small>บาท</small>" : "–")}</div></div></div>
+  <div class="tabs">
+    <button class="${tab === "run" ? "on" : ""}" onclick="setTab('run')">${ic("play", "sm")} ทำงาน</button>
+    <button class="${tab === "review" ? "on" : ""}" onclick="setTab('review')" ${ed ? "" : "disabled"}>${ic("list", "sm")} ตรวจฉาก${ed ? ` · ${segs.filter(s => !s.skip).length}` : ""}</button>
+    <button class="${tab === "export" ? "on" : ""}" onclick="setTab('export')" ${ed ? "" : "disabled"}>${ic("export", "sm")} Export</button></div>
+  <div id="tabBody">${tab === "review" && ed ? reviewHtml() : tab === "export" && ed ? exportHtml() : runTabHtml()}</div>`;
+  wireDrop();
+  if (tab === "run" && clipsOpen && e.analyzed) loadClips();
+  if (tab === "review" && dropOpen) loadDropped();
+  if (ed && e.mode === "api") api(`/api/cost?ep=${encodeURIComponent(e.name)}`).then(d => { if (d.ep && $("#statCost"))
+    $("#statCost").innerHTML = `${d.ep.thb.toFixed(2)}<small>บาท · ${d.ep.tokens.toLocaleString()} tokens</small>`; }).catch(() => {});
+}
+function setTab(t) { tab = t; renderEp(); if (t === "run" && epData.analyzed && epData.mode === "manual" && !epData.selected && !(job && job.state === "running")) loadManual(); }
+
+// ---------- run tab: stages with %, elapsed, ETA, log, cancel (live over SSE)
+function idleStages(e) {
+  const st = (done, wait) => done ? "done" : wait ? "needs_input" : "pending";
+  return [{stage: "analyze", status: st(e.analyzed), pct: e.analyzed ? 100 : 0},
+          {stage: "select", status: st(e.selected, e.analyzed && e.mode === "manual"), pct: e.selected ? 100 : 0},
+          {stage: "export", status: st(e.exported), pct: e.exported ? 100 : 0}];
+}
+function runPanelHtml() {
+  const e = epData, j = job && job.ep === e.name ? job : null, running = j && j.state === "running";
+  const stages = j ? j.stages.concat(["analyze", "select", "export"].filter(s => !j.stages.some(x => x.stage === s))
+      .map(s => idleStages(e).find(x => x.stage === s))) : idleStages(e);
+  stages.sort((a, b) => ["analyze", "select", "export"].indexOf(a.stage) - ["analyze", "select", "export"].indexOf(b.stage));
+  const icon = {done: ic("check", "sm"), running: `<span class="spin" style="width:16px;height:16px;border-width:2px"></span>`,
+                needs_input: ic("clock", "sm"), error: ic("alert", "sm"), cancelled: ic("x", "sm"), pending: "·"};
+  const word = {done: "เสร็จ", running: "กำลังทำ", needs_input: e.mode === "manual" ? "รอคุณ copy-paste กับ Claude Pro" : "รอ",
+                error: "ผิดพลาด", cancelled: "ยกเลิก", pending: "รอคิว"};
+  const allDone = e.exported && !running;
+  const nextKind = !e.analyzed ? "run" : !e.selected ? "run" : "export";
+  return `<div class="card ${running ? "cur" : ""}"><div class="card-h"><div class="ic">${running ? `<span class="spin"></span>` : ic("play")}</div>
+      <div class="grow"><h2>${running ? `กำลังทำ · ${j.pct}% · เหลือ ${fmtEta(j.eta) || "?"}` : allDone ? "เสร็จครบทุกขั้น" : "วิเคราะห์ → เลือกฉาก → Export"}</h2>
+        <p>${running ? `ขั้น ${esc(j.step || "")}${j.step_note ? " · " + esc(j.step_note) : ""} · ผ่านไป ${fmt(j.elapsed)}`
+          : j && j.state === "cancelled" ? "ยกเลิกแล้ว: ขั้นที่ทำเสร็จเก็บไว้ กดเริ่มจะทำต่อจากเดิม"
+          : j && j.state === "error" ? "ผิดพลาด: " + esc(j.message) : "ทุกขั้นทำต่อจากที่ค้างได้ ขั้นที่เสร็จแล้วจะข้าม · ETA คิดจากเวลาที่เคยใช้จริง"}</p></div>
+      ${running ? `<button class="btn" onclick="cancelJob()">${ic("stop", "sm")} ยกเลิก</button>`
+        : `<button class="btn ${allDone ? "" : "pri"}" ${!e.files || (job && job.state === "running") ? "disabled" : ""} onclick="startJob('${nextKind}')">${ic("play", "sm")}
+             ${!e.analyzed ? "เริ่ม" : !e.selected ? "ทำต่อ" : "Export ใหม่"}</button>`}</div>
+    <div class="card-b">
+      ${stages.map(s => `<div class="stage ${s.status}"><span class="si">${icon[s.status] || "·"}</span>
+        <div class="lbl">${STAGE_LABEL[s.stage][0]}<small>${word[s.status]}</small></div>
+        <div class="pbar"><div style="width:${s.pct || 0}%"></div></div>
+        <div class="num2">${s.status === "pending" ? "" : Math.round(s.pct || 0) + "%"}</div>
+        <div class="num2 eta">${s.elapsed ? fmt(s.elapsed) : ""}${s.status === "running" && s.eta != null ? `<br><span class="mut">เหลือ ${fmtEta(s.eta)}</span>` : ""}</div></div>`).join("")}
+      ${j && j.tail && j.tail.length ? `<details ${running ? "open" : ""}><summary>log ล่าสุด 20 บรรทัด</summary><pre class="logbox" id="logbox">${esc(j.tail.join("\n"))}</pre></details>` : ""}
+    </div></div>`;
+}
+function updateRunPanel() {
+  const el = $("#runPanel"); if (!el) return;
+  const lb = $("#logbox"), atEnd = !lb || lb.scrollTop + lb.clientHeight >= lb.scrollHeight - 8;
+  el.innerHTML = runPanelHtml();
+  const nb = $("#logbox"); if (nb && atEnd) nb.scrollTop = nb.scrollHeight;
+}
+function runTabHtml() {
+  const e = epData, running = job && job.state === "running";
+  return `<div id="runPanel">${runPanelHtml()}</div>
+  <div class="card" id="c0"><div class="card-h"><div class="ic">${e.files ? ic("check") : ic("film")}</div>
+      <div class="grow"><h2>วิดีโอ</h2><p>${e.file_list.length ? `${e.file_list.length} ไฟล์ · รวม ${e.hours} ชม. · เรียงตามชื่อไฟล์ = ลำดับในตอน` : "เพิ่มไฟล์ที่อัดจาก OBS (.mkv / .mp4)"}</p></div>
+      <button class="btn ghost" onclick="openFolder('inbox','${esc(e.name)}')">${ic("folder", "sm")} เปิดโฟลเดอร์</button></div>
+    <div class="card-b">${e.file_list.length ? `<div class="files">${e.file_list.map(f => `<div class="file"><span class="ic">${ic("film", "sm")}</span>
+        <span>${esc(f.name)}</span><span class="mono mut">${fmt(f.dur)}</span><span class="mono dim">${f.gb} GB</span></div>`).join("")}</div>` : ""}
+      <div class="drop" id="drop" onclick="$('#pick').click()"><div class="big">${ic("upload")}</div>
+        <div><b style="color:var(--text)">ลากไฟล์มาวาง</b> หรือคลิกเพื่อเลือกไฟล์</div><div class="small dim">ไฟล์จะถูก copy ไปไว้ใน inbox/${esc(e.name)}/</div>
+        <input type="file" id="pick" multiple accept=".mkv,.mp4" class="hide" onchange="uploadFiles(this.files)">
+        <div id="up" class="hide" style="margin-top:10px"><div class="small" id="upName"></div><div class="bar"><div id="upBar"></div></div></div></div></div></div>
+  ${e.analyzed ? `<div class="card" id="c1"><div class="card-h"><div class="ic">${ic("check")}</div>
+      <div class="grow"><h2>ผลวิเคราะห์</h2><p>เจอ <b>${e.candidates}</b> ช่วงที่น่าสนใจ</p></div>
+      <button class="btn" onclick="toggleClips()">${ic("list", "sm")} <span id="clipBtn">${clipsOpen ? "ซ่อนรายการ" : "ดูรายการทั้งหมด"}</span></button>
+      <button class="btn ghost" ${running ? "disabled" : ""} onclick="startJob('analyze')">${ic("redo", "sm")} วิเคราะห์ใหม่</button></div>
+    <div class="card-b"><div id="clipList" class="${clipsOpen ? "" : "hide"}"></div></div></div>` : ""}
+  ${e.analyzed ? `<div class="card" id="c2"><div class="card-h"><div class="ic">${e.selected ? ic("check") : ic("spark")}</div>
+      <div class="grow"><h2>เลือกฉากด้วย Claude</h2><p>${e.mode === "api" ? "Claude API ให้คะแนนทุกช่วง แล้วเรียงเป็นเรื่องให้อัตโนมัติ · เสียค่า API เล็กน้อย"
+        : "copy ข้อความไปถาม Claude Pro ใน claude.ai 2 รอบ แล้ววางคำตอบกลับมา · ไม่เสียค่า API"}</p></div>
+      <div class="modesw"><button class="${e.mode === "manual" ? "on" : ""}" ${running ? "disabled" : ""} onclick="setMode('manual')">${ic("spark", "sm")} Claude Pro</button>
+        <button class="${e.mode === "api" ? "on" : ""}" ${running ? "disabled" : ""} onclick="setMode('api')">${ic("coin", "sm")} Claude API</button></div>
+      ${e.selected ? `<button class="btn ghost" ${running || (e.mode === "api" && !e.api_key) ? "disabled" : ""} onclick="${e.mode === "api" ? "startSelectApi()" : "resetManual()"}">${ic("redo", "sm")} เลือกใหม่</button>` : ""}</div>
+    <div class="card-b">
+      ${e.mode === "api" && !e.api_key ? `<div class="callout warn">${ic("alert", "sm")}<div><b>ยังไม่มี API key ในเครื่อง</b> · ตั้ง <span class="mono">setx ANTHROPIC_API_KEY "sk-ant-…"</span>
+        แล้วเปิด ProEditorX.bat ใหม่ · หรือ <a href="#" onclick="setMode('manual');return false">ใช้ Claude Pro แทน</a></div></div>` : ""}
+      ${e.selected ? `<div class="callout ok">${ic("check", "sm")}<div class="grow">เลือกแล้ว ${e.edit.segments.length} ฉาก</div>
+          <button class="btn" style="padding:4px 12px" onclick="setTab('review')">${ic("list", "sm")} ไปตรวจฉาก</button></div>`
+        : e.mode === "api" ? `<div class="row"><button class="btn" onclick="estimate()" ${running ? "disabled" : ""}>${ic("coin", "sm")} ประเมินค่าใช้จ่าย</button>
+          <button class="btn pri" ${running || !e.api_key ? "disabled" : ""} onclick="startSelectApi()">${ic("spark", "sm")} เริ่มเลือกฉาก</button><span id="est" class="small mut"></span></div>`
+        : running && job.ep === e.name ? `<div class="small mut">รอให้งานที่กำลังทำเสร็จก่อน</div>` : `<div id="manual"><div class="small mut">กำลังเตรียมข้อความ…</div></div>`}
+    </div></div>` : ""}`;
+}
+async function startJob(kind, force) {
+  const e = epData;
+  const heavy = kind === "analyze" || (kind === "run" && !e.analyzed);
+  if (heavy && !await confirmBox(kind === "analyze" ? "วิเคราะห์ใหม่?" : "เริ่มเลยไหม?",
+      `วิดีโอ ${e.hours} ชม. ใช้การ์ดจอประมาณ <b>${e.analyze_min} นาที</b> แล้วต่อด้วยเลือกฉาก${e.mode === "manual" ? " (หยุดรอคุณ copy-paste กับ Claude Pro)" : ""}` +
+      (kind === "analyze" && e.analyzed ? `<label class="row small" style="margin-top:12px"><input type="checkbox" id="forceChk" style="accent-color:#8b5cf6"> ทำใหม่ทั้งหมด (ปกติจะข้ามขั้นที่เสร็จแล้ว)</label>` : ""))) return;
+  if (kind === "analyze" && $("#forceChk")) force = $("#forceChk").checked;
+  try { const v = await post("/api/jobs", {ep: cur, kind, force: !!force}); started(v); tab = kind === "export" ? tab : "run"; renderEp(); loadEps(); }
+  catch (err) { fail(err); }
+}
+async function cancelJob() {
+  if (!await confirmBox("ยกเลิกงาน?", "จะหยุดหลังจุดปลอดภัยถัดไป (ไม่กี่วินาที) ขั้นที่เสร็จแล้วเก็บไว้ กดเริ่มอีกครั้งจะทำต่อจากเดิม", "ยกเลิกงาน")) return;
+  try { await post("/api/jobs/cancel"); toast("กำลังยกเลิก…", "warn"); } catch (e) { fail(e); }
+}
+
+// ---------- live status (SSE)
+function connectSSE() {
+  const es = new EventSource("/api/events");
+  es.onmessage = ev => onJob(JSON.parse(ev.data).job);
+}
+const watching = new Set();      // jobs this page has seen running or started: report each end exactly once
+function onJob(j) {
+  const prev = job; job = j;
+  if (j && j.state === "running" && !watching.has(j.id)) { watching.add(j.id); loadEps(); }
+  if (j && j.state !== "running" && watching.has(j.id)) { watching.delete(j.id); jobFinished(j); }
+  updateRunPanel();
+  if (view === "inbox") renderInbox();
+}
+function started(v) {                // reply to "start": the SSE stream may already have reported its end
+  if (job && job.id === v.id) return;
+  watching.add(v.id); job = v;
+}
+async function jobFinished(j) {
+  const name = {analyze: "วิเคราะห์", select: "เลือกฉาก", export: "Export", run: "ทำทั้งหมด"}[j.kind] || j.kind;
+  if (j.state === "done") toast(`${name} ${j.ep} เสร็จแล้ว${j.message ? " · " + j.message : ""}`, j.message ? "warn" : "ok");
+  if (j.state === "error") toast("ผิดพลาด: " + j.message, "bad");
+  if (j.state === "cancelled") toast(`ยกเลิก ${j.ep} แล้ว`, "warn");
+  if (j.state === "needs_input") toast("ถึงขั้นเลือกฉาก: copy-paste กับ Claude Pro", "warn");
+  loadEps(); pollInbox();
+  if (view === "ep" && cur === j.ep) { if (j.kind === "export" && j.state === "done") tab = "export"; await loadEp(cur); }
+}
+
+// ---------- review: keep/drop, drag to reorder, add back, preview
+const BEATC = {hook_cold_open: "#ef4444", hook: "#ef4444", goal: "#3b82f6", tension: "#eab308", peak: "#a855f7", funny: "#22c55e",
+               ending: "#06b6d4", filler: "#94a3b8"};
+const colorOf = s => BEATC[s.role === "hook_cold_open" ? "hook_cold_open" : s.beat] || "#94a3b8";
+function totals() {
+  const segs = epData.edit.segments, on = segs.filter(s => !s.skip), sec = on.reduce((a, s) => a + s.e - s.s, 0);
+  const [lo, hi] = epData.target; return {sec, n: on.length, all: segs.length, ok: sec / 60 >= lo && sec / 60 <= hi};
+}
+function totalPill() {
+  const t = totals();
+  return `<span class="pill ${t.ok ? "ok" : "bad2"}" id="totPill"><span class="d"></span>${(t.sec / 60).toFixed(1)} นาที · ${t.n}/${t.all} ฉาก
+    ${t.ok ? "" : ` · นอกเป้า ${epData.target[0]}–${epData.target[1]}`}</span>`;
+}
+function reviewHtml() {
+  return `<div class="player ${playingI == null ? "hide" : ""}" id="player"><div class="row" style="margin-bottom:8px"><b id="pvTitle" class="grow"></b>
+      <span class="small mut" id="pvInfo"></span><button class="btn ghost icon" onclick="closePreview()">${ic("x", "sm")}</button></div>
+      <video id="pv" controls playsinline preload="metadata"></video></div>
+  <div id="reviewBody">${reviewBodyHtml()}</div>`;
+}
+function reviewBodyHtml() {
+  const e = epData, ed = e.edit, segs = ed.segments;
+  let t = 0;
+  const start = {}; for (const s of segs) if (!s.skip) { start[s.i] = t; t += s.e - s.s; }
+  return `<div class="card"><div class="card-h"><div class="ic">${ic("list")}</div>
+      <div class="grow"><h2>ฉากในตอน</h2><p>ลาก ⠿ เพื่อสลับลำดับ · ติ๊กออก = ตัดทิ้ง · ▶ ดูตัวอย่าง · กด Export เพื่อใช้รายการนี้</p></div>${totalPill()}</div>
+    <div class="card-b">
+      <div class="compo">${segs.map(s => `<div title="${esc(s.title_th)} (${fmt(s.e - s.s)})" style="flex:${(s.e - s.s).toFixed(1)};background:${colorOf(s)};opacity:${s.skip ? .15 : 1}"></div>`).join("")}</div>
+      <div class="legend">${[["hook", "Cold open / hook"], ["goal", "goal"], ["tension", "tension"], ["peak", "peak"], ["funny", "funny"], ["ending", "ending"], ["filler", "filler"]]
+        .filter(([k]) => segs.some(s => (s.role === "hook_cold_open" ? "hook" : s.beat) === k)).map(([k, v]) => `<span><i style="background:${BEATC[k]}"></i>${v}</span>`).join("")}</div>
+      ${ed.warnings && ed.warnings.length ? `<details><summary>${ic("alert", "sm")} ข้อสังเกต ${ed.warnings.length} ข้อ</summary><div class="callout warn" style="display:block">${ed.warnings.map(esc).join("<br>")}</div></details>` : ""}
+      ${(ed.chapters_t || []).length ? `<details><summary>Chapters สำหรับ YouTube (${ed.chapters_t.length}) · ตามลำดับปัจจุบัน</summary>
+        <div class="files mono" style="padding:8px 14px;font-size:12.5px;line-height:1.8">${ed.chapters_t.map(c => `<div><span class="mut">${esc(c.t)}</span> ${esc(c.title_th)}</div>`).join("")}</div></details>` : ""}
+      <div class="rtable" id="rtable">
+        <div class="rrow head"><span></span><span>เก็บ</span><span>#</span><span>เริ่ม</span><span>ยาว</span><span class="hide-sm">beat</span><span>ฉาก · note</span><span></span></div>
+        ${segs.map((s, k) => `<div class="rrow ${s.skip ? "off" : ""} ${playingI === s.i ? "playing" : ""}" draggable="true" data-i="${s.i}"
+            ondragstart="dStart(event,${s.i})" ondragend="dEnd()" ondragover="dOver(event)" ondragleave="dLeave(event)" ondrop="dDrop(event,${s.i})">
+          <span class="handle" title="ลากเพื่อสลับลำดับ">⠿</span>
+          <label class="sw"><input type="checkbox" ${s.skip ? "" : "checked"} onchange="toggleSeg(${s.i}, !this.checked)"><span></span></label>
+          <span class="mono">${String(k + 1).padStart(2, "0")}</span>
+          <span class="mono">${s.skip ? "—" : fmt(start[s.i])}</span>
+          <span class="mono">${fmt(s.e - s.s)}</span>
+          <span class="hide-sm"><span class="beat" style="background:${colorOf(s)}22;color:${colorOf(s)}"><i style="background:${colorOf(s)}"></i>${esc(s.role === "hook_cold_open" ? "cold open" : s.beat || s.role)}</span></span>
+          <div><div class="tt">${esc(s.title_th)}</div><div class="nt">${esc(s.reason || "")} <span class="dim">· ${esc((ed.files[s.f] || {}).name || "")} ${fmt(s.ls)}</span></div></div>
+          <button class="btn ghost icon" title="ดูตัวอย่าง" onclick="preview(${s.i})">${ic("play", "sm")}</button></div>`).join("")}
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn" onclick="toggleDropped()">${ic("plus", "sm")} ${dropOpen ? "ซ่อนช่วงที่ไม่ได้ใช้" : "เพิ่มช่วงที่ถูกตัดกลับเข้ามา"}</button>
+        <span class="grow"></span><button class="btn pri" onclick="setTab('export')">${ic("export", "sm")} ไป Export</button></div>
+      <div id="dropList" class="${dropOpen ? "" : "hide"}" style="margin-top:10px"></div>
+    </div></div>`;
+}
+function refreshReview() {          // re-draw the list only: the preview player keeps playing
+  const b = $("#reviewBody"); if (!b) return renderEp();
+  b.innerHTML = reviewBodyHtml();
+  const t = totals();
+  if ($("#statLen")) $("#statLen").innerHTML = `${(t.sec / 60).toFixed(1)}<small>นาที</small>`;
+  const tb = document.querySelector('.tabs button:nth-child(2)'); if (tb) tb.innerHTML = `${ic("list", "sm")} ตรวจฉาก · ${t.n}`;
+  if (dropOpen) loadDropped();
+  if (playingI != null) document.querySelectorAll(".rrow").forEach(r => r.classList.toggle("playing", +r.dataset.i === playingI));
+}
+async function toggleSeg(i, skip) {
+  try { await post(`/api/episodes/${encodeURIComponent(cur)}/segments/${i}`, {skip});
+        epData.edit.segments.find(x => x.i === i).skip = skip; epData.exported = false;
+        if (tab === "review") refreshReview(); else renderEp(); loadEps(); }
+  catch (e) { fail(e); }
+}
+function dStart(ev, i) { dragI = i; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(i)); ev.currentTarget.classList.add("drag"); }
+function dEnd() { document.querySelectorAll(".rrow").forEach(r => r.classList.remove("drag", "over-top", "over-bot")); }
+function dOver(ev) {
+  ev.preventDefault(); ev.dataTransfer.dropEffect = "move";
+  const r = ev.currentTarget, top = ev.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2;
+  r.classList.toggle("over-top", top); r.classList.toggle("over-bot", !top);
+}
+function dLeave(ev) { ev.currentTarget.classList.remove("over-top", "over-bot"); }
+async function dDrop(ev, target) {
+  ev.preventDefault();
+  const r = ev.currentTarget, after = ev.clientY >= r.getBoundingClientRect().top + r.offsetHeight / 2;
+  dEnd();
+  const src = dragI ?? +ev.dataTransfer.getData("text/plain"); dragI = null;
+  if (src === target) return;
+  const order = epData.edit.segments.map(s => s.i).filter(i => i !== src);
+  order.splice(order.indexOf(target) + (after ? 1 : 0), 0, src);
+  const by = Object.fromEntries(epData.edit.segments.map(s => [s.i, s]));
+  epData.edit.segments = order.map(i => by[i]); refreshReview();            // move at once, save behind
+  try { const d = await post(`/api/episodes/${encodeURIComponent(cur)}/order`, {order});
+        epData.edit.chapters_t = d.chapters_t; epData.exported = false; refreshReview(); loadEps(); }
+  catch (e) { fail(e); loadEp(cur); }
+}
+async function toggleDropped() { dropOpen = !dropOpen; refreshReview(); }
+async function loadDropped() {
+  const el = $("#dropList"); if (!el) return;
+  let d; try { d = await api(`/api/episodes/${encodeURIComponent(cur)}/dropped`); } catch (e) { el.innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; return; }
+  el.innerHTML = d.length ? `<div class="rtable droplist"><div class="rrow head"><span></span><span>ช่วง (ยังไม่อยู่ในตอน) · เรียงจากคะแนน Claude</span><span>ไฟล์ · เวลา</span><span>ยาว</span><span>beat</span><span>Claude</span></div>
+    ${d.map(x => `<div class="rrow"><button class="btn icon pri" title="เพิ่มเข้าตอน" onclick="addBack(${x.id})">${ic("plus", "sm")}</button>
+      <span class="tt">${esc(x.title_th)}</span><span class="mono small">${esc(x.file)}<br>${fmt(x.ls)}</span><span class="mono">${fmt(x.dur)}</span>
+      <span class="small">${esc(x.beat || "")}</span><span><span class="keep" style="background:${keepColor(x.keep)}">${x.keep ?? "–"}</span></span></div>`).join("")}</div>`
+    : `<div class="small mut">ทุกช่วงอยู่ในตอนแล้ว</div>`;
+}
+async function addBack(id) {
+  try { const s = await post(`/api/episodes/${encodeURIComponent(cur)}/add`, {cand: id}); toast(`เพิ่ม "${s.title_th}" แล้ว`);
+        epData = await api("/api/episodes/" + encodeURIComponent(cur)); refreshReview(); loadEps(); }
+  catch (e) { fail(e); }
+}
+let pvStop = null;
+async function preview(i, forceProxy) {
+  const s = epData.edit.segments.find(x => x.i === i); playingI = i;
+  document.querySelectorAll(".rrow").forEach(r => r.classList.toggle("playing", +r.dataset.i === i));
+  $("#player").classList.remove("hide"); $("#pvTitle").textContent = s.title_th;
+  $("#pvInfo").textContent = forceProxy || !/\.(mp4|m4v|mov|webm)$/i.test((epData.edit.files[s.f] || {}).name || "") ? "กำลังทำไฟล์ preview 480p…" : "";
+  const v = $("#pv"); v.pause();
+  let d; try { d = await api(`/api/episodes/${encodeURIComponent(cur)}/preview/${i}${forceProxy ? "?proxy=1" : ""}`); }
+  catch (e) { $("#pvInfo").textContent = e.message; return; }
+  $("#pvInfo").textContent = d.kind === "proxy" ? "preview 480p (ไฟล์ .mkv เปิดในเบราว์เซอร์ไม่ได้)" : `${fmt(d.t0)} → ${fmt(d.t1)}`;
+  pvStop = d.t1;
+  v.onerror = () => { if (d.kind === "direct") preview(i, true); else $("#pvInfo").textContent = "เล่นไม่ได้"; };
+  v.onloadedmetadata = () => { v.currentTime = d.t0; v.play().catch(() => {}); };
+  v.ontimeupdate = () => { if (pvStop != null && v.currentTime >= pvStop) { v.pause(); } };
+  v.src = d.url; v.load();
+  $("#player").scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+function closePreview() { const v = $("#pv"); v.pause(); v.removeAttribute("src"); v.load(); playingI = null; $("#player").classList.add("hide");
+  document.querySelectorAll(".rrow").forEach(r => r.classList.remove("playing")); }
+
+// ---------- export tab
+function exportHtml() {
+  const e = epData, t = totals(), running = job && job.state === "running";
+  const last = job && job.ep === e.name && job.kind === "export" ? job : null;
+  const v = last && (last.steps || []).find(x => x[0] === "validate");
+  return `<div class="card cur"><div class="card-h"><div class="ic">${e.exported ? ic("check") : ic("export")}</div>
+      <div class="grow"><h2>Export ไป DaVinci Resolve</h2><p>ใช้รายการที่คุณแก้ในหน้าตรวจฉาก: ${t.n} ฉาก · ${(t.sec / 60).toFixed(1)} นาที ${t.ok ? "" : "· <span style='color:var(--bad)'>นอกเป้า</span>"}</p></div>
+      <button class="btn ghost" onclick="openFolder('output')">${ic("folder", "sm")} เปิดโฟลเดอร์</button>
+      <button class="btn pri" ${running ? "disabled" : ""} onclick="startJob('export', true)">${ic("export", "sm")} ${e.exported ? "Export ใหม่" : "Export"}</button></div>
+    <div class="card-b">
+      ${running && job.ep === e.name ? `<div class="callout info"><span class="spin" style="width:16px;height:16px;border-width:2px"></span> กำลัง export · ${job.pct}%</div>` : ""}
+      ${v ? `<div class="callout ${v[2] === "OK" ? "ok" : "warn"}">${ic(v[2] === "OK" ? "check" : "alert", "sm")} ตรวจไฟล์: ${esc(v[2])}</div>` : ""}
+      ${e.outputs.length ? `<div class="files">${e.outputs.map(p => `<div class="file" style="grid-template-columns:28px 1fr"><span class="ic">${ic("check", "sm")}</span><span class="mono">${esc(p)}</span></div>`).join("")}</div>
+      <div class="guide">
+        <div class="g"><b><span class="k">1</span>ไทม์ไลน์</b>File › Import › Timeline… เลือก <b>.fcpxml</b></div>
+        <div class="g"><b><span class="k">2</span>ซับ</b>File › Import › Subtitle… เลือก <b>.srt</b></div>
+        <div class="g"><b><span class="k">3</span>Marker สี</b>คลิกขวาไทม์ไลน์ใน Media Pool › Timelines › Import › Timeline Markers from EDL…</div>
+        <div class="g"><b><span class="k">4</span>YouTube</b>ชื่อตอน, ภาพปก, chapters ใน <b>_youtube.txt</b></div></div>
+      <div class="small dim">ขั้นตอนละเอียด: docs/davinci_import.md · ถ้า DaVinci เปิด .fcpxml ไม่ได้ ใช้ไฟล์ _fcpxml1.9</div>`
+      : `<div class="small mut">ยังไม่ได้ export</div>`}
+    </div></div>`;
+}
+
+loadStatus(); pollInbox(); connectSSE();
+loadEps().then(() => { showInbox(); });
+setInterval(pollInbox, 5000);
+setInterval(() => { loadStatus(); if (!(job && job.state === "running")) loadEps(); }, 20000);
 </script>
 </body>
 </html>

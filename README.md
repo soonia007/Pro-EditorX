@@ -16,8 +16,9 @@ Set `ANTHROPIC_API_KEY` in your environment.
 
 ## Use
 Easiest: double-click **ProEditorX.bat** (Windows) or **ProEditorX.command** (Mac), or run
-`proeditorx ui`. The browser opens on http://127.0.0.1:8765 and everything (add videos,
-analyze, pick scenes with Claude, review, export for DaVinci) is done there.
+`proeditorx monitor`. The browser opens on http://127.0.0.1:8787 and everything is done there:
+copy a folder of recordings into `inbox/`, click Start on the card that appears, follow the
+progress, pick scenes with Claude, review (drag, drop, preview) and export for DaVinci.
 
 Command line, same steps:
 ```

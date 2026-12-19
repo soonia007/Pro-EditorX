@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to open the Pro-EditorX UI in your browser. Keep this window open; close it to stop.
+rem Double-click to open the Pro-EditorX Monitor in your browser. Keep this window open; close it to stop.
 title Pro-EditorX
 cd /d "%~dp0"
 echo Pro-EditorX: starting in %cd% ...
@@ -14,7 +14,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-python -m proeditorx ui
+python -m proeditorx monitor
 echo.
 echo Pro-EditorX stopped. If you see an error above, send it to Claude.
 pause

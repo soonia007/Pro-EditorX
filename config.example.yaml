@@ -62,8 +62,7 @@ analyze:
 select_mode: manual
 
 ui:
-  host: 127.0.0.1         # local only
-  port: 8765
+  port: 8787              # monitor app: http://127.0.0.1:8787 (always localhost only)
 
 claude_model_fast: claude-haiku-5-5
 claude_model_smart: claude-opus-5-5

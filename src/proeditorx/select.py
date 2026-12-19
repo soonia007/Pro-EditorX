@@ -329,33 +329,41 @@ def anchor_chapters(chapters: list[dict], final: list[dict]) -> list[dict]:
 
 
 def chapter_times(edit: dict) -> list[dict]:
-    """Chapter times on the timeline as exported (turned-off scenes removed), YouTube rules:
-    first at 00:00, at least 10 s apart."""
-    on = [x for x in edit["segments"] if not x.get("skip")]
+    """Chapter times on the timeline as exported (list order, turned-off scenes removed), YouTube
+    rules: first at 00:00, at least 10 s apart. A chapter on a turned-off scene moves to the next one."""
+    allseg = edit["segments"]
+    pos = {x["i"]: k for k, x in enumerate(allseg)}
     starts, t = {}, 0.0
-    for x in on:
-        starts[x["i"]] = t
-        t += x["e"] - x["s"]
-    out: list[dict] = []
+    for x in allseg:
+        if not x.get("skip"):
+            starts[x["i"]] = t
+            t += x["e"] - x["s"]
+    placed = []
     for ch in edit.get("chapters", []):
-        i = ch["i"]
-        nxt = [x["i"] for x in on if x["i"] >= i]       # a turned-off scene: move to the next one
-        if not nxt:
+        k = pos.get(ch["i"])
+        if k is None:
             continue
-        sec = 0.0 if not out else starts[nxt[0]]
+        nxt = next((x["i"] for x in allseg[k:] if not x.get("skip")), None)
+        if nxt is not None:
+            placed.append((starts[nxt], ch["title_th"]))
+    out: list[dict] = []
+    for sec, title in sorted(placed, key=lambda p: p[0]):
+        sec = 0.0 if not out else sec
         if out and sec - out[-1]["sec"] < 10:
             continue
-        out.append({"t": fmt_t(sec), "sec": round(sec, 1), "title_th": ch["title_th"]})
+        out.append({"t": fmt_t(sec), "sec": round(sec, 1), "title_th": title})
     return out
 
 
 # ---------------------------------------------------------------- cost
 def summarize_cost(usages: list[llm.Usage], cfg: dict) -> dict:
+    import datetime
     pricing, rate = cfg["pricing"], float(cfg["thb_per_usd"])
+    now = datetime.datetime.now().isoformat(timespec="seconds")
     rows = []
     for u in usages:
         usd = u.usd(pricing)
-        rows.append({"step": u.step, "model": u.model, "input": u.input_tokens, "output": u.output_tokens,
+        rows.append({"at": now, "step": u.step, "model": u.model, "input": u.input_tokens, "output": u.output_tokens,
                      "cache_write": u.cache_write_tokens, "cache_read": u.cache_read_tokens,
                      "seconds": round(u.seconds, 1), "usd": round(usd, 5), "thb": round(usd * rate, 3)})
     usd = sum(r["usd"] for r in rows)

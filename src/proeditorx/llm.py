@@ -76,7 +76,9 @@ def call_json(client, *, step: str, model: str, system: str, user: str, schema: 
     )
     use_fallback = model in SMART_FALLBACK_MODELS
     t0 = time.perf_counter()
+    from . import runctl
     for attempt in (1, 2):
+        runctl.check()
         api = client.beta.messages if use_fallback else client.messages
         extra = {"betas": [FALLBACK_BETA], "fallbacks": "default"} if use_fallback else {}
         if stream:

@@ -47,7 +47,7 @@ DEFAULTS: dict[str, Any] = {
         "txt_max_chars": 300,
     },
     "select_mode": "manual",  # manual = Claude Pro chat (copy-paste) | api | auto (API if a key is set)
-    "ui": {"host": "127.0.0.1", "port": 8765},
+    "ui": {"port": 8787},   # the monitor app always binds to 127.0.0.1 (localhost only)
     "claude_model_fast": "claude-haiku-5-5",
     "claude_model_smart": "claude-opus-5-5",
     "thb_per_usd": 36.0,
