@@ -81,8 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 1
-        print(f"ready: {out}\nconfig.yaml: thai_text_model set. Re-analyze an episode with 'redo everything' "
-              f"(large-v3 results are reused; only the Thai text pass runs) and export again.")
+        print(f"ready: {out}\nconfig.yaml: thai_text_model set. Re-analyze an episode (no need for 'redo everything': "
+              f"large-v3 results are reused, only the Thai text pass runs), then select + export again.")
         return 0
     if args.command == "validate":
         from .config import load_config

@@ -422,7 +422,7 @@ async function openSettings() {
   $("#thaiNote").innerHTML = th.ready ? `<span style="color:var(--ok)">✓ ใช้ Thonburian Whisper (โมเดลไทย) ปรับข้อความอยู่</span>
       <span class="mut"> · ปิด: <span class="mono">proeditorx thai-model --off</span></span>`
     : `<span class="mut">ใช้ข้อความจาก ${esc(settings.whisper_model)} · แม่นขึ้นได้ด้วยโมเดลไทย: รัน <span class="mono">proeditorx thai-model</span>
-       ในหน้าต่าง cmd (ครั้งเดียว ~3 GB) แล้ววิเคราะห์ใหม่แบบติ๊ก "ทำใหม่ทั้งหมด"</span>`;
+       ในหน้าต่าง cmd (ครั้งเดียว ~3 GB) แล้วกด "วิเคราะห์ใหม่" (ไม่ต้องติ๊ก ทำใหม่ทั้งหมด)</span>`;
   dlgSettings.showModal();
 }
 async function saveSettings() {
