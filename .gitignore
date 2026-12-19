@@ -21,3 +21,6 @@ presets/sfx/*
 !presets/sfx/README.md
 presets/music/*/*
 !presets/music/*/.gitkeep
+
+# converted models (proeditorx thai-model)
+models/

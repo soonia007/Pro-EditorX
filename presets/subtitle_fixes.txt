@@ -1,0 +1,12 @@
+# Subtitle fixes: "wrong => right", one per line. Applied to every subtitle at export
+# (Whisper often mishears game words the same way every time). Longer phrases win.
+# Add your own as you spot them; re-export to apply (no re-analysis needed).
+
+ออสเซเจน => ออกซิเจน
+ออฟฟิเจน => ออกซิเจน
+ออกซีเจน => ออกซิเจน
+อกซิเตียง => ออกซิเจน
+อวกากาศ => อวกาศ
+เวลคั่มเซ็นเตอร์ => เวลคัมเซ็นเตอร์
+คาร์ฟ => คราฟต์
+ซิมเวอร์ => ซิลเวอร์

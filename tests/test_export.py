@@ -89,7 +89,7 @@ def test_srt(proj):
     assert raw.startswith(b"\xef\xbb\xbf")                 # UTF-8 BOM for Windows/Resolve
     text = raw.decode("utf-8-sig")
     blocks = [b.split("\n") for b in text.strip().split("\n\n")]
-    assert [b[2] for b in blocks] == ["เฮ้ยยย", "สวัสดี ครับ", "เฮ้ยยย"]   # hook, intro, peak
+    assert [b[2] for b in blocks] == ["เฮ้ยยย", "สวัสดีครับ", "เฮ้ยยย"]   # hook, intro, peak; no space inside
     def secs(t):
         h, m, rest = t.split(":")
         s, ms = rest.split(",")

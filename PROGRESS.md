@@ -36,7 +36,7 @@
 - [x] Fix: Thai syllables cut at chunk edges (group sub-word tokens into phrases, never start
       on a vowel/tone mark), spaces between segments, collapse a long phrase said twice in a row.
       TEXT_VERSION in transcript/candidates: rule changes rebuild without re-transcribing
-- [ ] Option: Thai fine-tuned Whisper (e.g. Thonburian) converted to CTranslate2 for better accuracy: 4 h episode end-to-end in ~20 min (whisper not benchmarked yet)
+- [x] Thai fine-tuned Whisper: see Phase 3 subtitle text pass (`proeditorx thai-model`)
 - [ ] Tune thresholds/keywords on a real episode: 1-track 'mixed' file gave 1073 bursts / 2.5 h (too many)
 - [ ] Ask user to record OBS with separate tracks (1 all, 2 mic, 3 partner)
 - [ ] mlx-whisper has no VAD: check hallucinations on long silences (Mac)
@@ -90,6 +90,17 @@
 - [x] docs/davinci_import.md: import timeline, relink media, subtitles (+ Thai font), markers, fixes
 - [x] Earlier: first real export (ep 01, mkv + mp4, 31 clips, 38.2 min); IndexError on a mid-word
       scene start fixed; Pass B story prompt output (colours, chapters, structure warnings)
+- [x] Subtitles v2 (user: words wrong / not matching in real use): src/proeditorx/subtitles.py
+      text from Whisper's sentence (no spaces inside words such as "อั นนี้"), lines cut at real Thai
+      word boundaries (PyThaiNLP newmm, <= 42 chars), every word timed from the word pieces by character
+      position (scaled when cleaning changed the text), never split inside one Whisper piece, readable
+      minimum duration; presets/subtitle_fixes.txt ("wrong => right", applied at export, no re-analysis)
+- [x] Optional Thai text pass: `proeditorx thai-model` converts Thonburian Whisper
+      (biodatlab/whisper-th-large-v3-combined, WER 6.59 CV13 per its README) to CTranslate2 and sets
+      thai_text_model; analyze then re-reads each speech window (<= 25 s) with it, text only (the model is
+      trained without timestamps), large-v3 keeps the timing; candidates/Claude get the better text too;
+      cached per file, large-v3 results reused. Not run here (huggingface.co blocked in this sandbox):
+      the conversion and real Thai accuracy still need a run on the user's PC
 - [x] DaVinci Resolve free: user reports the FCPXML 1.10 timeline imports and clips link normally (2026-12-19)
 - [ ] Still to confirm in DaVinci: subtitle sync, EDL marker colours, audio tracks of an OBS 3-track file
 
@@ -122,7 +133,7 @@
       covering rows, a fast-job race between the start reply and SSE, the player resetting on edits)
 - [ ] Safari (WebKit) not tested here (only Chromium available); standard APIs only (EventSource,
       HTML5 drag and drop, <video>, fetch)
-- [ ] Earlier UI ideas still open: video preview of a clip that is not in the cut yet
+- [x] Preview of clips that were cut out (Review > add-back list > play), proxy for .mkv
 
 ## Phase 5 — Excitement layer (src/proeditorx/excite.py; config `excitement:`, per-episode switches in Review)
 - [x] Zoom punch-in 110-120 % at voice peaks / bursts inside kept scenes (bursts first, >= 8 s apart):

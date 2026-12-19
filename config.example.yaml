@@ -17,6 +17,9 @@ whisper_word_timestamps: true   # precise cut points + subtitles
 # Leave both empty: Whisper copies prompt text into the transcript during laughs/noise.
 whisper_prompt: null
 whisper_hotwords: null
+# Better Thai subtitle text: a Thai fine-tuned Whisper re-reads each speech window (timing stays from
+# whisper_model). Set up once with `proeditorx thai-model` (writes this line). null = off.
+thai_text_model: null
 whisper_repetition_penalty: 1.1   # >1 discourages loops like "ความความความ"
 transcript_filter:      # drop segments Whisper itself is unsure about (classic Whisper rules)
   no_speech_prob: 0.6   # ...silence/noise decoded as words

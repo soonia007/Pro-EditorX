@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--api", action="store_true", help="use the Claude API even if select_mode is manual")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
+    th = sub.add_parser("thai-model", help="one-time setup: Thai fine-tuned Whisper for better subtitle text")
+    th.add_argument("--off", action="store_true", help="stop using it (thai_text_model: null)")
     va = sub.add_parser("validate", help="re-check output/<ep>.fcpxml (+ .srt) before DaVinci")
     va.add_argument("ep", help="episode folder name")
     for name in ("monitor", "ui"):
@@ -65,6 +67,23 @@ def main(argv: list[str] | None = None) -> int:
         return _export_cmd(args)
     if args.command == "export":
         return _export_cmd(args)
+    if args.command == "thai-model":
+        from .config import load_config
+        from .thaimodel import setup, status
+        cfg = load_config(args.config)
+        if args.off:
+            from .ui.server import set_config_values
+            set_config_values(cfg["_root"] / "config.yaml", cfg["_root"] / "config.example.yaml", {"thai_text_model": None})
+            print("thai_text_model: off (subtitles use large-v3 text)")
+            return 0
+        try:
+            out = setup(cfg)
+        except RuntimeError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
+        print(f"ready: {out}\nconfig.yaml: thai_text_model set. Re-analyze an episode with 'redo everything' "
+              f"(large-v3 results are reused; only the Thai text pass runs) and export again.")
+        return 0
     if args.command == "validate":
         from .config import load_config
         from .validate import validate

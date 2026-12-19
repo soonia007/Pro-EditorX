@@ -50,7 +50,9 @@
 1. **File › Import › Subtitle…** แล้วเลือก `output/<ep>.srt` ไฟล์ซับจะไปอยู่ใน Media Pool
 2. คลิกขวาที่ไฟล์ซับใน Media Pool › **Insert Selected Subtitles to Timeline Using Timecode**
    หรือลากไปวางบนไทม์ไลน์ที่ 00:00:00:00 จะได้ track ซับ (ST1)
-3. ฟอนต์ไทย: คลิกที่หัว track ซับ แล้วไปที่ **Inspector › Track › Style › Font** เลือกฟอนต์ที่มีภาษาไทย เช่น Leelawadee UI, Tahoma หรือ Sarabun ถ้าตัวอักษรเป็นกล่องสี่เหลี่ยม แปลว่าฟอนต์ไม่มีภาษาไทย
+3. คำผิดที่เจอซ้ำ (เช่น ชื่อในเกม): เพิ่มใน `presets/subtitle_fixes.txt` บรรทัดละ `คำผิด => คำถูก` แล้ว Export ใหม่ (ไม่ต้องวิเคราะห์ใหม่)
+   ถ้าอยากให้ข้อความไทยแม่นขึ้นมาก: รัน `proeditorx thai-model` ครั้งเดียว แล้ววิเคราะห์ใหม่แบบติ๊ก "ทำใหม่ทั้งหมด"
+4. ฟอนต์ไทย: คลิกที่หัว track ซับ แล้วไปที่ **Inspector › Track › Style › Font** เลือกฟอนต์ที่มีภาษาไทย เช่น Leelawadee UI, Tahoma หรือ Sarabun ถ้าตัวอักษรเป็นกล่องสี่เหลี่ยม แปลว่าฟอนต์ไม่มีภาษาไทย
 
 ## 4. Marker
 

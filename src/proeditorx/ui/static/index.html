@@ -296,7 +296,7 @@ table.ct { width:100%; border-collapse:collapse; font-size:13.5px; }
 table.ct th, table.ct td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); }
 table.ct th { color:var(--mut); font-weight:600; font-size:12px; background:var(--surface3); }
 table.ct td.n { font-family:var(--mono); text-align:right; } table.ct th.n { text-align:right; }
-.droplist .rrow { grid-template-columns:44px 1fr 120px 56px 60px 70px; }
+.droplist .rrow { grid-template-columns:84px 1fr 120px 56px 60px 70px; }
 @media (max-width:900px) { .stage { grid-template-columns:30px 1fr 70px; } .stage .pbar, .stage .eta { display:none; }
   .rrow { grid-template-columns:22px 40px 1fr 40px; } .rrow .hide-sm { display:none; } .tiles { grid-template-columns:repeat(2,1fr); } }
 </style>
@@ -330,6 +330,7 @@ table.ct td.n { font-family:var(--mono); text-align:right; } table.ct th.n { tex
         <input class="input" id="tMax" type="number" min="3" max="240" style="width:100px"></div></div>
     <div class="field"><label>โมเดลถอดเสียง</label>
       <div class="seg-ctl" id="wModels"></div></div>
+    <div class="field"><label>ข้อความซับไทย</label><div class="small" id="thaiNote"></div></div>
     <div class="field"><label>เลือกฉากด้วย</label>
       <div class="seg-ctl">
         <label><input type="radio" name="sMode" value="manual"><span>Claude Pro <small>copy-paste ใน claude.ai · ไม่เสียค่า API</small></span></label>
@@ -417,6 +418,11 @@ async function openSettings() {
      ${m === settings.whisper_model ? "checked" : ""}><span>${m}<small>${desc[m] || ""}</small></span></label>`).join("");
   document.querySelector(`input[name=sMode][value=${settings.resolved_mode}]`).checked = true;
   $("#keyNote").textContent = settings.api_key ? "✓ พบ ANTHROPIC_API_KEY ในเครื่อง ใช้ได้ทั้ง 2 โหมด" : "ไม่พบ ANTHROPIC_API_KEY ในเครื่อง: โหมด Claude API ต้องตั้ง key ก่อน";
+  const th = settings.thai || {};
+  $("#thaiNote").innerHTML = th.ready ? `<span style="color:var(--ok)">✓ ใช้ Thonburian Whisper (โมเดลไทย) ปรับข้อความอยู่</span>
+      <span class="mut"> · ปิด: <span class="mono">proeditorx thai-model --off</span></span>`
+    : `<span class="mut">ใช้ข้อความจาก ${esc(settings.whisper_model)} · แม่นขึ้นได้ด้วยโมเดลไทย: รัน <span class="mono">proeditorx thai-model</span>
+       ในหน้าต่าง cmd (ครั้งเดียว ~3 GB) แล้ววิเคราะห์ใหม่แบบติ๊ก "ทำใหม่ทั้งหมด"</span>`;
   dlgSettings.showModal();
 }
 async function saveSettings() {
@@ -973,7 +979,9 @@ async function loadDropped() {
   const el = $("#dropList"); if (!el) return;
   let d; try { d = await api(`/api/episodes/${encodeURIComponent(cur)}/dropped`); } catch (e) { el.innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; return; }
   el.innerHTML = d.length ? `<div class="rtable droplist"><div class="rrow head"><span></span><span>ช่วง (ยังไม่อยู่ในตอน) · เรียงจากคะแนน Claude</span><span>ไฟล์ · เวลา</span><span>ยาว</span><span>beat</span><span>Claude</span></div>
-    ${d.map(x => `<div class="rrow"><button class="btn icon pri" title="เพิ่มเข้าตอน" onclick="addBack(${x.id})">${ic("plus", "sm")}</button>
+    ${d.map(x => `<div class="rrow ${playingC === x.id ? "playing" : ""}" data-c="${x.id}"><span class="row" style="gap:4px;flex-wrap:nowrap">
+        <button class="btn icon pri" title="เพิ่มเข้าตอน" onclick="addBack(${x.id})">${ic("plus", "sm")}</button>
+        <button class="btn ghost icon" title="ดูตัวอย่าง" onclick="previewClip(${x.id})">${ic("play", "sm")}</button></span>
       <span class="tt">${esc(x.title_th)}</span><span class="mono small">${esc(x.file)}<br>${fmt(x.ls)}</span><span class="mono">${fmt(x.dur)}</span>
       <span class="small">${esc(x.beat || "")}</span><span><span class="keep" style="background:${keepColor(x.keep)}">${x.keep ?? "–"}</span></span></div>`).join("")}</div>`
     : `<div class="small mut">ทุกช่วงอยู่ในตอนแล้ว</div>`;
@@ -983,8 +991,30 @@ async function addBack(id) {
         epData = await api("/api/episodes/" + encodeURIComponent(cur)); refreshReview(); loadEps(); }
   catch (e) { fail(e); }
 }
-let pvStop = null;
+let pvStop = null, playingC = null;
+async function previewClip(id, forceProxy) {            // a clip that was cut out: watch it before adding it back
+  playingI = null; playingC = id;
+  document.querySelectorAll(".rrow").forEach(r => r.classList.toggle("playing", +r.dataset.c === id));
+  const row = [...document.querySelectorAll("#dropList .rrow[data-c]")].find(r => +r.dataset.c === id);
+  $("#player").classList.remove("hide");
+  $("#pvTitle").textContent = "(ถูกตัดออก) " + (row ? row.querySelector(".tt").textContent : "");
+  const v = $("#pv"); v.pause();
+  $("#pvInfo").textContent = "กำลังเตรียม preview…";
+  let d; try { d = await api(`/api/episodes/${encodeURIComponent(cur)}/preview_clip/${id}${forceProxy ? "?proxy=1" : ""}`); }
+  catch (e) { $("#pvInfo").textContent = e.message; return; }
+  playIn(v, d, () => previewClip(id, true));
+}
+function playIn(v, d, onFail) {
+  $("#pvInfo").textContent = d.kind === "proxy" ? "preview 480p (ไฟล์ .mkv เปิดในเบราว์เซอร์ไม่ได้)" : `${fmt(d.t0)} → ${fmt(d.t1)}`;
+  pvStop = d.t1;
+  v.onerror = () => { if (d.kind === "direct") onFail(); else $("#pvInfo").textContent = "เล่นไม่ได้"; };
+  v.onloadedmetadata = () => { v.currentTime = d.t0; v.play().catch(() => {}); };
+  v.ontimeupdate = () => { if (pvStop != null && v.currentTime >= pvStop) v.pause(); };
+  v.src = d.url; v.load();
+  $("#player").scrollIntoView({behavior: "smooth", block: "nearest"});
+}
 async function preview(i, forceProxy) {
+  playingC = null;
   const s = epData.edit.segments.find(x => x.i === i); playingI = i;
   document.querySelectorAll(".rrow").forEach(r => r.classList.toggle("playing", +r.dataset.i === i));
   $("#player").classList.remove("hide"); $("#pvTitle").textContent = s.title_th;

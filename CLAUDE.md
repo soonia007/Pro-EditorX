@@ -56,4 +56,5 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
 - `proeditorx export <ep>` -> output/ (.fcpxml 1.10 + _fcpxml1.9, .srt, _markers.edl, _youtube.txt);
   `proeditorx validate <ep>`; `run` = analyze + select + export. DaVinci steps: docs/davinci_import.md
 - `proeditorx monitor` (ProEditorX.bat / .command; `ui` = alias): http://127.0.0.1:8787, localhost only
+- `proeditorx thai-model [--off]`: Thai Whisper text pass (subtitles.py, refine.py, subtitle_fixes.txt)
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

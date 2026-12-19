@@ -171,3 +171,45 @@ def test_oom_halves_batch(monkeypatch):
     monkeypatch.setattr(t, "_run", fake_run)
     assert t.transcribe(np.zeros(16000, np.float32))[0]["t"] == "ok"
     assert tried == [8, 4, 2]
+
+
+def test_thai_text_pass(project, tmp_path, monkeypatch):
+    """thai_text_model set: windows re-read by the Thai model; its text replaces large-v3's, times stay."""
+    import shutil
+
+    import proeditorx.transcribe as tmod
+    from proeditorx.config import load_config
+    root = tmp_path / "p"
+    shutil.copytree(project, root, ignore=shutil.ignore_patterns("work"))
+    (root / "work").mkdir()
+    (root / "models/whisper-th-test").mkdir(parents=True)
+    cfg = load_config(root / "config.yaml")
+    cfg["thai_text_model"] = "models/whisper-th-test"
+
+    class FakeThai:
+        device, compute_type, calls = "fake", "x", 0
+
+        def text_only(self, audio):
+            FakeThai.calls += 1
+            return "เดินไปทางนี้นะเพื่อน" if len(audio) > 16000 * 5 else "เฮ้ยระวังข้างหลัง"
+
+        def close(self):
+            pass
+    made = []
+    monkeypatch.setattr(tmod.Transcriber, "from_config", classmethod(lambda cls, c: made.append(c["whisper_model"]) or FakeThai()))
+    timer = analyze("ep01", cfg, transcript=True, transcriber=FakeTranscriber())
+    assert made and made[0].endswith("whisper-th-test")             # the Thai model is a second model
+    assert FakeThai.calls == 4                                          # 2 windows x 2 files
+    tr = json.loads((root / "work/ep01/transcript.json").read_text(encoding="utf-8"))
+    assert tr["text_model"] == "whisper-th-test"
+    texts = [x["t"] for x in tr["segs"]]
+    assert texts == ["เดินไปทางนี้นะเพื่อน", "เฮ้ยระวังข้างหลัง"] * 2
+    first = tr["segs"][0]
+    assert first["rt"] and first["ls"] == 2.0 and first["le"] == 8.0 and first["w"][0][0] == 2.0   # timing kept
+    cands = json.loads((root / "work/ep01/candidates.json").read_text(encoding="utf-8"))["c"]
+    assert any("ระวังข้างหลัง" in c["txt"] for c in cands)            # Claude reads the better text too
+    notes = {n: note for n, _, note in timer.rows}
+    assert "Thai text model on 4 windows" in notes["transcript"]
+    FakeThai.calls = 0                                                  # second run: all cached
+    timer = analyze("ep01", cfg, transcript=True, transcriber=FakeTranscriber())
+    assert FakeThai.calls == 0 and dict((n, note) for n, _, note in timer.rows)["transcript"] == "cached"

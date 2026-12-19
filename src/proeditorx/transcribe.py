@@ -123,6 +123,23 @@ class Transcriber:
                 mark += 600.0
         return out
 
+    def text_only(self, audio: np.ndarray) -> str:
+        """Text of a short window (<= 30 s), no timestamps: for a Thai fine-tuned model, which is
+        trained without timestamps (Thonburian Whisper README)."""
+        self._load()
+        segs, _ = self._model.transcribe(audio, language=self.language, beam_size=self.beam_size,
+                                         without_timestamps=True, word_timestamps=False, vad_filter=False,
+                                         condition_on_previous_text=False,
+                                         repetition_penalty=self.repetition_penalty)
+        return " ".join(x.text.strip() for x in segs).strip()
+
+    def close(self) -> None:
+        """Free the model (and its GPU memory) before another one is loaded."""
+        import gc
+        self._pipe = None
+        self._model = None
+        gc.collect()
+
     def transcribe(self, audio: np.ndarray) -> list[dict]:
         """Return segments [{"s","e","t","w":[[s,e,word],...]}] in seconds of this audio."""
         if self.device == "mlx":

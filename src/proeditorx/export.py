@@ -361,14 +361,15 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
     with timer.step("srt") as st:
         tr_p = work / "transcript.json"
         segs = _load(tr_p)["segs"] if tr_p.exists() else []
-        text, n = build_srt(edit, segs, fps)
+        from . import subtitles
+        text, n = subtitles.build(edit, segs, fps, paths["presets"])
         srt.write_text(text, encoding="utf-8-sig")   # BOM: Resolve/Windows read Thai correctly
         st["note"] = f"{n} subtitles" + ("" if segs else " (no transcript)")
         info["subs"] = n
         emph = out_dir / f"{ep}_emphasis.srt"
         if plan["enabled"]["emphasis"]:
-            text2, _ = build_srt(edit, segs, fps, emphasis=plan["emphasis"],
-                                 max_emph=int(cfg.get("excitement", {}).get("emphasis", {}).get("max_per_line", 2)))
+            text2, _ = subtitles.build(edit, segs, fps, paths["presets"], emphasis=plan["emphasis"],
+                                       max_emph=int(cfg.get("excitement", {}).get("emphasis", {}).get("max_per_line", 2)))
             emph.write_text(text2, encoding="utf-8-sig")
             info["emphasis_srt"] = emph
             st["note"] += f", {text2.count('[')} emphasised words"

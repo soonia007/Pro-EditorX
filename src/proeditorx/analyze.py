@@ -89,11 +89,17 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
     tr_p = work / "transcript.json"
     tag = re.sub(r"[^A-Za-z0-9.-]+", "_", cfg["whisper_model"])
     parts = [work / f"transcript.{i}.{tag}.v4.json" for i in range(len(files))]
+    thai = cfg.get("thai_text_model") or None
+    if thai and not Path(thai).exists():
+        p_rel = cfg["_root"] / thai
+        thai = str(p_rel) if p_rel.exists() else thai
+    ttag = re.sub(r"[^A-Za-z0-9.-]+", "_", Path(thai).name) if thai else ""
+    tparts = [work / f"transcript.{i}.{tag}.th_{ttag}.json" for i in range(len(files))] if thai else []
     with timer.step("transcript") as st:
         if not transcript:
             st["note"] = "skipped (--no-transcript)" + (", using existing" if tr_p.exists() else "")
-        elif (not force and _fresh(tr_p, *parts) and all(p.exists() for p in parts)
-              and _load(tr_p).get("v") == TEXT_VERSION):
+        elif (not force and _fresh(tr_p, *parts, *tparts) and all(p.exists() for p in parts + tparts)
+              and _load(tr_p).get("v") == TEXT_VERSION and _load(tr_p).get("text_model", "") == ttag):
             st["note"] = "cached"
         else:
             done = 0
@@ -106,6 +112,24 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
                 from .transcribe import load_raw16k
                 _dump(part, transcriber.transcribe(load_raw16k(audio_dirs[i] / metas[i]["whisper"])))
                 done += 1
+            refined = 0
+            if thai and any(force or not p.exists() for p in tparts):     # Thai text pass (second model)
+                from .refine import refine_file
+                from .transcribe import Transcriber, load_raw16k
+                if hasattr(transcriber, "close"):
+                    transcriber.close()                                      # free GPU memory first
+                tcfg = dict(cfg, whisper_model=thai)
+                thai_tr = Transcriber.from_config(tcfg)
+                if thai_tr.device == "mlx":
+                    thai_tr.device, thai_tr.compute_type = "cpu", "int8"     # CTranslate2 model: no mlx
+                log.info("Thai text pass with %s", thai)
+                for i, tp in enumerate(tparts):
+                    if not force and tp.exists():
+                        continue
+                    _dump(tp, refine_file(thai_tr, load_raw16k(audio_dirs[i] / metas[i]["whisper"]), _load(parts[i]),
+                                          cfg["transcript_filter"]))
+                    refined += 1
+                thai_tr.close()
             from .textclean import clean_segment
             merged, dropped = [], 0
             for i, (f, part) in enumerate(zip(files, parts)):
@@ -119,12 +143,25 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
                         if x.get("w"):
                             seg["w"] = x["w"]
                         merged.append(seg)
+            n_win = 0
+            if thai:                                         # Thai model text replaces large-v3 text
+                from .refine import apply
+                out = []
+                for i, f in enumerate(files):
+                    mine = [x for x in merged if x["f"] == i]
+                    mine, used = apply(mine, _load(tparts[i]))
+                    n_win += used
+                    for x in mine:
+                        x["s"], x["e"] = round(f["off"] + x["ls"], 2), round(f["off"] + x["le"], 2)
+                    out += mine
+                merged = out
             dev = getattr(transcriber, "device", "cached")
             _dump(tr_p, {"v": TEXT_VERSION, "model": cfg["whisper_model"], "lang": cfg["language"], "device": dev,
-                         "segs": merged})
+                         "text_model": ttag, "segs": merged})
             nw = sum(len(x.get("w", [])) for x in merged)
             st["note"] = (f"{len(merged)} segments ({dropped} dropped as noise), {nw} words, "
-                          f"{done} file(s) transcribed on {dev}")
+                          f"{done} file(s) transcribed on {dev}"
+                          + (f", Thai text model on {n_win} windows ({refined} file(s) new)" if thai else ""))
     segs = _load(tr_p)["segs"] if tr_p.exists() else []
 
     # 4. signals

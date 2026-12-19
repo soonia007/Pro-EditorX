@@ -17,7 +17,12 @@ def chunk_text(segs: list[dict], s: float, e: float) -> str:
     for x in segs:
         if x["le"] <= s or x["ls"] >= e:
             continue
-        if x.get("w"):
+        if x.get("rt"):                     # Thai-model text: words carry their mapped times
+            from .subtitles import sentence_tokens
+            ws = "".join(t[2] for t in sentence_tokens(x, []) if t[0] is not None and s <= (t[0] + t[1]) / 2 < e)
+            if ws.strip():
+                parts.append(ws.strip())
+        elif x.get("w"):
             ws = "".join(p[2] for p in phrases(x["w"]) if s <= (p[0] + p[1]) / 2 < e)
             if ws.strip():
                 parts.append(ws.strip())

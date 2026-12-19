@@ -158,6 +158,8 @@ def set_config_values(cfg_path: Path, example: Path, values: dict[str, Any]) -> 
         else:
             cfg_path.write_text("", encoding="utf-8")
     text = cfg_path.read_text(encoding="utf-8")
+    if text.strip() in ("{}", "null", "~"):           # an empty mapping written as flow style
+        text = ""
     for k, v in values.items():
         line = f"{k}: {json.dumps(v, ensure_ascii=False)}"      # JSON is valid YAML
         pat = re.compile(rf"^{re.escape(k)}:.*$", re.M)
@@ -239,7 +241,8 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         c = cfg()
         return {"target_minutes": c["target_minutes"], "whisper_model": c["whisper_model"],
                 "select_mode": c.get("select_mode", "manual"), "resolved_mode": resolve_mode(c),
-                "whisper_models": WHISPER_MODELS, "api_key": bool(os.environ.get("ANTHROPIC_API_KEY"))}
+                "whisper_models": WHISPER_MODELS, "api_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+                "thai": __import__("proeditorx.thaimodel", fromlist=["status"]).status(c)}
 
     @app.post("/api/settings")
     def save_settings(body: dict = Body(...)):
@@ -608,6 +611,18 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         return excitement(ep)
 
     # -- preview
+    def preview_range(c: dict, ep: str, work: Path, name: str, ls: float, le: float, proxy: bool) -> dict:
+        src = c["paths"]["inbox"] / ep / name
+        if not src.exists():
+            raise HTTPException(404, f"ไม่พบไฟล์ {name} ใน inbox/{ep}/")
+        if not proxy and src.suffix.lower() in mon.BROWSER_EXT:
+            return {"kind": "direct", "url": f"/media/{ep}/{name}", "t0": ls, "t1": le}
+        try:
+            px = mon.make_proxy(src, ls, le, work / "proxy", c["tools"]["ffmpeg"])
+        except RuntimeError as e:
+            raise HTTPException(500, f"ทำไฟล์ preview ไม่ได้: {e}")
+        return {"kind": "proxy", "url": f"/proxy/{ep}/{px.name}", "t0": 0, "t1": le - ls}
+
     @app.get("/api/episodes/{ep}/preview/{i}")
     def preview(ep: str, i: int, proxy: bool = False):
         c = cfg()
@@ -616,18 +631,22 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         sg = next((x for x in edit["segments"] if x["i"] == i), None)
         if sg is None:
             raise HTTPException(404, "no such scene")
-        name = edit["files"][sg["f"]]["name"] if edit.get("files") else \
-            json.loads((work / "probe.json").read_text(encoding="utf-8"))["files"][sg["f"]]["name"]
-        src = c["paths"]["inbox"] / ep / name
-        if not src.exists():
-            raise HTTPException(404, f"ไม่พบไฟล์ {name} ใน inbox/{ep}/")
-        if not proxy and src.suffix.lower() in mon.BROWSER_EXT:
-            return {"kind": "direct", "url": f"/media/{ep}/{name}", "t0": sg["ls"], "t1": sg["le"]}
-        try:
-            px = mon.make_proxy(src, sg["ls"], sg["le"], work / "proxy", c["tools"]["ffmpeg"])
-        except RuntimeError as e:
-            raise HTTPException(500, f"ทำไฟล์ preview ไม่ได้: {e}")
-        return {"kind": "proxy", "url": f"/proxy/{ep}/{px.name}", "t0": 0, "t1": sg["le"] - sg["ls"]}
+        files = json.loads((work / "probe.json").read_text(encoding="utf-8"))["files"]
+        return preview_range(c, ep, work, files[sg["f"]]["name"], sg["ls"], sg["le"], proxy)
+
+    @app.get("/api/episodes/{ep}/preview_clip/{cid}")
+    def preview_clip(ep: str, cid: int, proxy: bool = False):
+        """Preview an analyzed clip that is not in the cut (Review > clips that were cut out)."""
+        c = cfg()
+        work = work_of(ep)
+        cand = next((x for x in json.loads((work / "candidates.json").read_text(encoding="utf-8"))["c"]
+                     if x["id"] == cid), None)
+        if cand is None:
+            raise HTTPException(404, "no such clip")
+        files = json.loads((work / "probe.json").read_text(encoding="utf-8"))["files"]
+        f = files[cand["f"]]
+        return preview_range(c, ep, work, f["name"], round(cand["s"] - f["off"], 2), round(cand["e"] - f["off"], 2),
+                             proxy)
 
     @app.get("/media/{ep}/{name}")
     def media_file(ep: str, name: str):
