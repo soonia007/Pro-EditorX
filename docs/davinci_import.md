@@ -79,3 +79,26 @@ marker ชุด FCPXML จะติดอยู่บนคลิปเป็�
 | เสียงมี track เดียว แต่ไฟล์ OBS มี 3 track | แจ้ง Claude พร้อมภาพหน้าจอ track เสียง |
 | คลิปสั้นหรือยาวผิดจากที่ควร | รัน `proeditorx validate <ep>` แล้วส่งผลมาให้ดู |
 | ซับเป็นกล่องสี่เหลี่ยม | เปลี่ยนฟอนต์ตามข้อ 3 |
+
+## 6. ความมันส์ (Phase 5): ซูม, SFX, ซับเน้นคำ, เพลง, จังหวะ
+
+เปิด/ปิดได้ทีละอย่าง: ค่าเริ่มต้นอยู่ใน `config.yaml` (`excitement:`) และปรับเฉพาะตอนได้ในหน้า **ตรวจฉาก** ของ Monitor
+
+| อย่าง | อยู่ตรงไหนใน DaVinci | สี marker (EDL) |
+|---|---|---|
+| **ซูม punch-in** 110–120% ตรงเสียงพีค / เสียงกรี๊ด: ซูมเข้า 0.2 วิ ค้าง แล้วค่อยออก | keyframe ของ **Inspector › Transform › Zoom** ในคลิป และ marker `ZOOM 120%` | ชมพู (Pink) |
+| **SFX** ตามปฏิกิริยา (`presets/sfx_map.yaml`: scare→boom, fail→bruh, funny→laugh) | marker `SFX: <ชื่อ>` · ถ้ามีไฟล์ใน `presets/sfx/` จะวางเสียงบน audio track เพิ่ม (ระดับ −6 dB) | เหลือง (Lemon) |
+| **เพลงตามอารมณ์** ของแต่ละ chapter (calm / tense / epic / funny) | marker `MUSIC: <mood>` · ถ้าตั้ง `place_tracks: true` จะวางเพลงจาก `presets/music/<mood>/` บนอีก track (−20 dB) | ฟ้า (Sky) |
+| **เช็กจังหวะ**: ช่วงที่ไม่มีเสียงพูดและไม่มีจุดพีคนานกว่า 20 วิ | marker `JUMP CUT?` ต้นช่วงนั้น (หน้าตรวจฉากก็แสดงรายการพร้อมปุ่มดู) | ชมพูเข้ม (Rose) |
+| **ซับเน้นคำ** สูงสุด 2 คำต่อบรรทัดใน [วงเล็บ] | ไฟล์ `<ep>_emphasis.srt`: ใช้เป็นตัวบอกว่าคำไหนควรทำ Text+ เด่น · ซับปกติยังใช้ `<ep>.srt` | – |
+
+คำที่เน้นมาจาก Claude ตอนเลือกฉาก (ขอให้เลือกคำสำคัญ ≤ 4 คำต่อฉาก) ถ้าฉากไหนไม่มี จะใช้คำจาก `presets/keywords_th.txt`
+
+**ต้องเช็กกับ DaVinci จริง (ยังไม่ได้ทดสอบ):**
+1. **ซูม:** เลือกคลิปที่มี marker `ZOOM` เปิด Inspector › Transform ดูว่า Zoom มี keyframe และภาพซูมจริงไหม
+   - ถ้า **ซูม**: ใช้ได้ (ถ้าไม่อยากเห็น marker ซ้ำ ตั้ง `zoom: {mode: transform}`)
+   - ถ้า **ไม่ซูม** (DaVinci ทิ้ง keyframe จาก FCPXML): ตั้ง `zoom: {mode: markers}` แล้วทำซูมเองตรง marker สีชมพู
+   - จดผลไว้ตรงนี้
+2. **SFX / เพลง:** เช็กว่ามี audio track เพิ่ม และเสียงอยู่ตรง marker
+
+ไฟล์ทั้งสองเวอร์ชัน (1.10 / 1.9) ที่มี keyframe ซูม, audio track เพิ่ม และ marker ใหม่ ผ่านการตรวจกับ DTD ของ Apple แล้ว

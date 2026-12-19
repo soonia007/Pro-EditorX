@@ -86,6 +86,14 @@ def validate_fcpxml(fx: Path, edit: dict | None = None, probe: dict | None = Non
                               f"of {a['name']}")
         if dur <= 0:
             errors.append(f"clip {k}: zero length")
+        for lc in c.findall("asset-clip"):                  # SFX / music on extra audio lanes
+            la = assets.get(lc.get("ref"))
+            if la is None:
+                errors.append(f"clip {k}: audio lane clip refers to unknown asset {lc.get('ref')}")
+            elif ftime(lc.get("duration")) > la["dur"] + fd:
+                errors.append(f"clip {k}: {la['name']} placed longer than the file")
+            if not lc.get("lane") or lc.get("lane") == "0":
+                errors.append(f"clip {k}: connected clip without a lane")
         for m in c.findall("marker"):
             mt = ftime(m.get("start"))
             if not start <= mt < start + dur:

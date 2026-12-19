@@ -128,7 +128,7 @@ def test_full_flow_manual(ui):
     fx = (root / "output/ep01.fcpxml").read_text(encoding="utf-8")
     assert fx.count("<asset-clip") == n - 1
     d = c.get("/api/episodes/ep01").json()
-    assert d["exported"] and len(d["outputs"]) == 5
+    assert d["exported"] and len(d["outputs"]) == 6
     # reset the Claude Pro flow: back to step 1, old edit removed
     m = c.post("/api/episodes/ep01/manual", json={"reset": True}).json()
     assert m["step"] == 1 and not (root / "work/ep01/edit.json").exists()

@@ -342,8 +342,9 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             info["cost_thb"] = cost.get("total_thb")
         out = c["paths"]["output"]
         alt = [p for p in sorted(out.glob(f"{ep}_fcpxml*.fcpxml"))]
-        info["outputs"] = [str(p) for p in (out / f"{ep}.fcpxml", out / f"{ep}.srt", out / f"{ep}_markers.edl",
-                                             out / f"{ep}_youtube.txt", *alt[:1]) if p.exists()]
+        info["outputs"] = [str(p) for p in (out / f"{ep}.fcpxml", out / f"{ep}.srt", out / f"{ep}_emphasis.srt",
+                                             out / f"{ep}_markers.edl", out / f"{ep}_youtube.txt", *alt[:1])
+                           if p.exists()]
         if "edit" in info and info["edit"].get("chapters"):
             from ..select import chapter_times
             info["edit"]["chapters_t"] = chapter_times(info["edit"])
@@ -566,6 +567,45 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             return mon.add_back(work_of(ep), int(body["cand"]), float(cfg()["select"]["handle_sec"]))
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(400, str(e))
+
+    # -- excitement layer (Phase 5): per-episode switches + what export will add
+    @app.get("/api/episodes/{ep}/excitement")
+    def excitement(ep: str):
+        from .. import excite
+        from ..export import parse_fps
+        c = cfg()
+        work = work_of(ep)
+        try:
+            edit = mon.load_edit(work)
+        except FileNotFoundError as e:
+            raise HTTPException(404, str(e))
+        files = json.loads((work / "probe.json").read_text(encoding="utf-8"))["files"]
+        signals, tsegs = excite.load_inputs(work)
+        plan = excite.plan(edit, c, signals, tsegs, parse_fps(files[0].get("fps")), c["paths"]["presets"])
+        pre = c["paths"]["presets"]
+        sfx_names = sorted({p.stem for p in (pre / "sfx").glob("*") if p.suffix.lower() in excite.AUDIO_EXT})
+        music = {m: len([p for p in (pre / "music" / m).glob("*") if p.suffix.lower() in excite.AUDIO_EXT])
+                 for m in excite.MOODS}
+        ex = c.get("excitement", {})
+        return {"toggles": plan["enabled"], "defaults": {f: bool(ex.get(f, {}).get("enabled", True)) for f in excite.FEATURES},
+                "summary": excite.summary(plan), "zoom_mode": ex.get("zoom", {}).get("mode", "both"),
+                "place_music": bool(ex.get("music", {}).get("place_tracks", False)),
+                "sfx_files": sfx_names, "music_files": music,
+                "emphasis_from_claude": sum(1 for x in edit["segments"] if x.get("emphasis"))}
+
+    @app.post("/api/episodes/{ep}/excitement")
+    def set_excitement(ep: str, body: dict = Body(...)):
+        from .. import excite
+        guard(ep)
+        work = work_of(ep)
+        edit = mon.load_edit(work)
+        ex = edit.setdefault("excitement", {})
+        for f, v in body.items():
+            if f not in excite.FEATURES:
+                raise HTTPException(400, f"unknown feature {f}")
+            ex[f] = bool(v)
+        mon.save_edit(work, edit)
+        return excitement(ep)
 
     # -- preview
     @app.get("/api/episodes/{ep}/preview/{i}")

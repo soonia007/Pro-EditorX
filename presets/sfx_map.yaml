@@ -1,0 +1,8 @@
+# Reaction -> sound effect name. Export adds an "SFX: <name>" marker at the moment; if a file
+# presets/sfx/<name>.wav (or .mp3 .m4a .aac .ogg .flac) exists, it is also placed on an audio track.
+scare: boom      # a scream-like burst in a tension / peak / hook scene
+fail: bruh       # a fail/death word in the transcript (fail_words below)
+funny: laugh     # a funny scene (at its loudest laugh)
+
+# Thai words that mean "fail / died" in a scene's transcript
+fail_words: [ตาย, ไม่รอด, พลาด, พัง, หมดแล้ว, เละ, จบเห่]

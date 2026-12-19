@@ -124,8 +124,24 @@
       HTML5 drag and drop, <video>, fetch)
 - [ ] Earlier UI ideas still open: video preview of a clip that is not in the cut yet
 
-## Phase 5 — Excitement
-- [ ] Better excitement scoring (laughs, shouts, game events, co-op reactions)
+## Phase 5 — Excitement layer (src/proeditorx/excite.py; config `excitement:`, per-episode switches in Review)
+- [x] Zoom punch-in 110-120 % at voice peaks / bursts inside kept scenes (bursts first, >= 8 s apart):
+      FCPXML scale keyframes (0.2 s in, hold, ease out, clip-local times) and/or "ZOOM" markers
+      (`zoom.mode`: transform | markers | both, default both). DTD-valid in 1.9 and 1.10
+- [ ] Zoom in DaVinci free: keyframes kept or dropped? -> then set zoom.mode (docs/davinci_import.md §6)
+- [x] SFX: presets/sfx_map.yaml (scare->boom, fail->bruh, funny->laugh, Thai fail words); one per scene,
+      >= 15 s apart; "SFX: <name>" markers; sound placed on audio lane -1 (-6 dB) when presets/sfx/<name>.*
+      exists (sound/music files are git-ignored)
+- [x] Emphasis subtitles: Select asks Claude for up to 4 key words per scene (`emphasis_th`, optional field,
+      request appended by code, user prompt untouched); export writes <ep>_emphasis.srt with max 2 words
+      per line in [brackets]; fallback words from keywords_th.txt
+- [x] Music mood per chapter (calm/tense/epic/funny, from the beats' durations) as "MUSIC" markers;
+      `place_tracks: true` puts presets/music/<mood>/ tracks on lane -2 at -20 dB, cut to the chapter
+- [x] Pacing: > 20 s with no speech (word timestamps) and no peak/burst on the cut -> "JUMP CUT?" markers,
+      listed in Review with a preview button
+- [x] Toggles: config.yaml defaults + edit.json `excitement` per episode (Monitor Review panel with counts);
+      excitement.json written at export; EDL colours: ZOOM pink, SFX lemon, MUSIC sky, JUMP CUT rose
+- [x] validate also checks the extra audio lane clips; tests/test_excite.py + Monitor toggle API test
 
 ## Phase 6 — Learning
 - [ ] Learn from my final Resolve edits (compare exported vs. kept clips)

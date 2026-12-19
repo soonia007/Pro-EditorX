@@ -14,7 +14,8 @@ File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve A
    peaks/bursts/silence -> prefilter -> work/<ep>/candidates.json
    Code: src/proeditorx/{media,transcribe,signals,candidates,analyze}.py
 2. Select (Claude Pro chat by default, select_mode: manual; or Claude API): candidates.json -> edit.json
-3. Export: edit.json -> output/<ep>.fcpxml + .srt + _markers.edl (coloured) + _youtube.txt
+3. Export: edit.json -> output/<ep>.fcpxml + .srt + _markers.edl (coloured) + _youtube.txt;
+   excitement layer (zoom/SFX/emphasis/music/pacing): excite.py, toggles in config `excitement:`
 4. Monitor: `proeditorx monitor` (src/proeditorx/ui/): the user does everything from the browser
 
 ## Folders

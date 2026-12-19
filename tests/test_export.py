@@ -187,7 +187,9 @@ def test_markers_edl_and_youtube(proj):
     edl = info["markers"].read_text(encoding="utf-8").splitlines()
     assert edl[0].startswith("TITLE:") and edl[1] == "FCM: NON-DROP FRAME"
     events = [x for x in edl if x[:3].isdigit()]
-    notes = [x for x in edl if x.startswith(" |C:")]
+    notes = [x for x in edl if x.startswith(" |C:") and not any(c in x for c in ("Sky", "Pink", "Lemon", "Rose"))]
+    events = [e for e, n in zip(events, [x for x in edl if x.startswith(" |C:")])
+              if not any(c in n for c in ("Sky", "Pink", "Lemon", "Rose"))]
     assert [n.split()[0] for n in notes] == ["|C:ResolveColorRed", "|C:ResolveColorBlue", "|C:ResolveColorPurple"]
     assert events[1].split()[4] == "00:00:03:00"           # scene 2 starts at 3 s on the timeline (10 fps)
     assert "|D:1" in notes[0] and "|M:01 hook" in notes[0]

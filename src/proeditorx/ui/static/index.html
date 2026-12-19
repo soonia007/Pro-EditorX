@@ -220,6 +220,13 @@ dialog::backdrop { background:rgba(5,6,10,.65); backdrop-filter:blur(4px); }
 .filters { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
 .filters button { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--surface2); border:1px solid var(--line2); color:var(--mut); cursor:pointer; }
 .filters button.on { background:rgba(139,92,246,.18); color:#ddd6fe; border-color:rgba(139,92,246,.5); }
+.xgrid { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+.xcard { background:var(--surface2); border:1px solid var(--line); border-radius:12px; padding:11px 12px; }
+.xcard.on { border-color:rgba(139,92,246,.45); background:rgba(139,92,246,.07); }
+.xcard .row { margin:0; justify-content:space-between; flex-wrap:nowrap; } .xcard b { font-size:13.5px; }
+.xcard .small { margin-top:4px; line-height:1.4; }
+.flag { display:flex; gap:10px; align-items:center; padding:7px 10px; border-radius:10px; background:var(--warnbg); color:#fde68a; font-size:13px; margin-top:6px; }
+@media (max-width:900px) { .xgrid { grid-template-columns:repeat(2,1fr); } }
 .empty { text-align:center; padding:90px 20px; color:var(--mut); }
 .empty .big { width:64px; height:64px; margin:0 auto 14px; border-radius:18px; background:var(--grad); display:grid; place-items:center; }
 .empty .big svg { width:28px; height:28px; stroke:#fff; }
@@ -721,6 +728,7 @@ function renderEp() {
   wireDrop();
   if (tab === "run" && clipsOpen && e.analyzed) loadClips();
   if (tab === "review" && dropOpen) loadDropped();
+  if (tab === "review" && ed) loadExcite();
   if (ed && e.mode === "api") api(`/api/cost?ep=${encodeURIComponent(e.name)}`).then(d => { if (d.ep && $("#statCost"))
     $("#statCost").innerHTML = `${d.ep.thb.toFixed(2)}<small>บาท · ${d.ep.tokens.toLocaleString()} tokens</small>`; }).catch(() => {});
 }
@@ -861,7 +869,35 @@ function reviewHtml() {
   return `<div class="player ${playingI == null ? "hide" : ""}" id="player"><div class="row" style="margin-bottom:8px"><b id="pvTitle" class="grow"></b>
       <span class="small mut" id="pvInfo"></span><button class="btn ghost icon" onclick="closePreview()">${ic("x", "sm")}</button></div>
       <video id="pv" controls playsinline preload="metadata"></video></div>
+  <div class="card" id="excite"><div class="card-h"><div class="ic">${ic("spark")}</div>
+      <div class="grow"><h2>ความมันส์ (ซูม · SFX · ซับเน้นคำ · เพลง · จังหวะ)</h2><p>เปิด/ปิดเฉพาะตอนนี้ · ค่าเริ่มต้นอยู่ใน config.yaml (excitement) · มีผลตอนกด Export</p></div></div>
+    <div class="card-b" id="excitePanel"><div class="small mut">กำลังคำนวณ…</div></div></div>
   <div id="reviewBody">${reviewBodyHtml()}</div>`;
+}
+const XLABEL = {zoom: ["ซูม punch-in", "110–120% ตรงเสียงพีค"], sfx: ["SFX", "เสียงประกอบตามปฏิกิริยา"],
+                emphasis: ["ซับเน้นคำ", "ไฟล์ _emphasis.srt คำสำคัญใน [ ]"], music: ["เพลงตามอารมณ์", "calm / tense / epic / funny ต่อ chapter"],
+                pacing: ["เช็กจังหวะ", "ช่วงเงียบเกิน 20 วิ → JUMP CUT?"]};
+async function loadExcite() {
+  const el = $("#excitePanel"); if (!el) return;
+  let d; try { d = await api(`/api/episodes/${encodeURIComponent(cur)}/excitement`); } catch (e) { el.innerHTML = `<div class="small mut">${esc(e.message)}</div>`; return; }
+  const s = d.summary, t = d.toggles;
+  const detail = {
+    zoom: `${s.zooms} จุด · ${d.zoom_mode === "both" ? "keyframe + marker" : d.zoom_mode === "transform" ? "keyframe" : "marker"}`,
+    sfx: `${s.sfx} จุด · วางเสียงได้ ${s.sfx_placed}${d.sfx_files.length ? "" : " (ยังไม่มีไฟล์ใน presets/sfx)"}`,
+    emphasis: d.emphasis_from_claude ? `Claude เลือกคำให้ ${d.emphasis_from_claude} ฉาก` : "ใช้คำจาก keywords_th.txt",
+    music: s.moods.length ? s.moods.map(m => m.mood).join(" · ") + (d.place_music ? ` · วางเพลง ${s.music_placed}` : "") : "–",
+    pacing: s.pacing.length ? `${s.pacing.length} ช่วงเงียบ` : "ไม่มีช่วงเงียบเกิน 20 วิ"};
+  const on = (epData.edit.segments || []).filter(x => !x.skip);
+  el.innerHTML = `<div class="xgrid">${Object.keys(XLABEL).map(f => `<div class="xcard ${t[f] ? "on" : ""}">
+      <div class="row"><b>${XLABEL[f][0]}</b><label class="sw"><input type="checkbox" ${t[f] ? "checked" : ""} onchange="setExcite('${f}', this.checked)"><span></span></label></div>
+      <div class="small mut">${XLABEL[f][1]}</div><div class="small" style="color:${t[f] ? "var(--text)" : "var(--dim)"}">${t[f] ? esc(detail[f]) : "ปิด"}${t[f] !== d.defaults[f] ? " · ไม่ตรงค่าเริ่มต้น" : ""}</div></div>`).join("")}</div>
+    ${t.pacing && s.pacing.length ? s.pacing.map(x => { const sg = on[x.pos - 1]; return `<div class="flag">${ic("alert", "sm")}
+      <span class="grow">${fmt(x.tl)} · ${Math.round(x.dur)} วิ ไม่มีเสียงพูดและไม่มีจุดพีค (ฉาก ${String(x.pos).padStart(2, "0")}${sg ? " " + esc(sg.title_th) : ""}) · ลองตัดแบบ jump cut</span>
+      ${sg ? `<button class="btn ghost icon" title="ดูฉากนี้" onclick="preview(${sg.i})">${ic("play", "sm")}</button>` : ""}</div>`; }).join("") : ""}`;
+}
+async function setExcite(f, v) {
+  try { await post(`/api/episodes/${encodeURIComponent(cur)}/excitement`, {[f]: v}); epData.exported = false; loadExcite(); }
+  catch (e) { fail(e); loadExcite(); }
 }
 function reviewBodyHtml() {
   const e = epData, ed = e.edit, segs = ed.segments;
@@ -902,6 +938,7 @@ function refreshReview() {          // re-draw the list only: the preview player
   const tb = document.querySelector('.tabs button:nth-child(2)'); if (tb) tb.innerHTML = `${ic("list", "sm")} ตรวจฉาก · ${t.n}`;
   if (dropOpen) loadDropped();
   if (playingI != null) document.querySelectorAll(".rrow").forEach(r => r.classList.toggle("playing", +r.dataset.i === playingI));
+  loadExcite();
 }
 async function toggleSeg(i, skip) {
   try { await post(`/api/episodes/${encodeURIComponent(cur)}/segments/${i}`, {skip});

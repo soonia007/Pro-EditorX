@@ -267,3 +267,23 @@ def test_preview_direct_and_proxy(app):
     c.get(f"/api/episodes/ep01/preview/{mkv['i']}")             # made once, then reused
     assert px.stat().st_mtime == t
     assert c.get("/media/ep01/..%2Fconfig.yaml").status_code == 404
+
+
+def test_excitement_toggles_api(app):
+    c, root = app
+    episode(root, "ep01")
+    wait(c, c.post("/api/jobs", json={"ep": "ep01", "kind": "run"}).json()["id"])
+    select_manually(c, root)
+    d = c.get("/api/episodes/ep01/excitement").json()
+    assert d["toggles"] == {f: True for f in ("zoom", "sfx", "emphasis", "music", "pacing")}
+    assert d["defaults"] == d["toggles"] and {"zooms", "sfx", "pacing", "moods"} <= set(d["summary"])
+    d = c.post("/api/episodes/ep01/excitement", json={"zoom": False, "music": False}).json()
+    assert d["toggles"]["zoom"] is False and d["toggles"]["music"] is False and d["toggles"]["sfx"] is True
+    assert d["summary"]["zooms"] == 0 and d["summary"]["moods"] == []
+    edit = json.loads((root / "work/ep01/edit.json").read_text())
+    assert edit["excitement"] == {"zoom": False, "music": False}
+    assert c.post("/api/episodes/ep01/excitement", json={"bogus": True}).status_code == 400
+    v = wait(c, c.post("/api/jobs", json={"ep": "ep01", "kind": "export", "force": True}).json()["id"])
+    assert v["state"] == "done" and any(s[0] == "excitement" for s in v["steps"])
+    fx = (root / "output/ep01.fcpxml").read_text(encoding="utf-8")
+    assert "MUSIC:" not in fx and "adjust-transform" not in fx

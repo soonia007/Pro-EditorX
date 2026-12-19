@@ -75,7 +75,13 @@ def timeline(edit: dict, fps: Fraction) -> list[dict]:
 
 
 def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path], fps: Fraction,
-                 version: str = FCPXML_VERSION) -> str:
+                 version: str = FCPXML_VERSION, plan: dict | None = None, audio: dict | None = None,
+                 cfg: dict | None = None) -> str:
+    """plan = excite.plan(...) (Phase 5), audio = {path: probe info} for SFX / music files."""
+    plan = plan or {"zooms": [], "sfx": [], "music": [], "pacing": []}
+    ex = (cfg or {}).get("excitement", {})
+    zmode = ex.get("zoom", {}).get("mode", "both")
+    audio = audio or {}
     clips = timeline(edit, fps)
     total = sum(c["dur_f"] for c in clips)
     fd = rt(1, fps)
@@ -94,6 +100,15 @@ def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path]
                  f'audioRate="{aud[0].get("rate") or rate}">')
         L.append(f'      <media-rep kind="original-media" src={quoteattr(path.resolve().as_uri())}/>')
         L.append("    </asset>")
+    aid = {}
+    for k, (ap, info) in enumerate(audio.items()):          # SFX / music files (audio only)
+        aid[ap] = f"x{k}"
+        a0 = (info.get("audio") or [{}])[0]
+        L.append(f'    <asset id="x{k}" name={quoteattr(Path(ap).name)} start="0s" '
+                 f'duration="{rt(max(1, to_frames(info["dur"], fps)), fps)}" hasVideo="0" hasAudio="1" audioSources="1" '
+                 f'audioChannels="{a0.get("ch") or 2}" audioRate="{a0.get("rate") or 48000}">')
+        L.append(f'      <media-rep kind="original-media" src={quoteattr(Path(ap).resolve().as_uri())}/>')
+        L.append("    </asset>")
     L += ["  </resources>", "  <library>", f"    <event name={quoteattr(ep)}>",
           f"      <project name={quoteattr(ep + '_cut')}>",
           f'        <sequence format="r0" duration="{rt(total, fps)}" tcStart="0s" tcFormat="NDF" '
@@ -103,11 +118,39 @@ def build_fcpxml(ep: str, edit: dict, files: list[dict], media_paths: list[Path]
         name = f'{c["pos"]:02d} {c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
         L.append(f'            <asset-clip ref="a{c["f"]}" name={quoteattr(name)} offset="{rt(c["tl_in"], fps)}" '
                  f'start="{rt(c["src_in"], fps)}" duration="{rt(c["dur_f"], fps)}" tcFormat="NDF">')
+        lo_f, hi_f = c["src_in"], c["src_in"] + c["dur_f"]
+        inside = lambda t: min(max(to_frames(t, fps), lo_f), hi_f - 1)   # noqa: E731  (frame inside this clip)
+        zs = [z for z in plan["zooms"] if z["pos"] == c["pos"]]
+        if zs and zmode in ("transform", "both"):              # punch-in: scale keyframes, clip-local time
+            kf = []
+            for z in zs:
+                t0 = to_frames(z["t"], fps)
+                t1 = t0 + max(1, to_frames(float(ex.get("zoom", {}).get("ease_in", 0.2)), fps))
+                t2 = t1 + max(1, to_frames(z["hold"], fps))
+                t3 = t2 + max(1, to_frames(float(ex.get("zoom", {}).get("ease_out", 0.4)), fps))
+                v = f'{z["scale"]:.3g} {z["scale"]:.3g}'
+                kf += [(t0, "1 1", "linear"), (t1, v, "linear"), (t2, v, "ease"), (min(t3, hi_f - 1), "1 1", "ease")]
+            L.append('              <adjust-transform><param name="scale"><keyframeAnimation>')
+            L += [f'                <keyframe time="{rt(t, fps)}" value="{v}" interp="{ip}"/>' for t, v, ip in kf]
+            L.append("              </keyframeAnimation></param></adjust-transform>")
+        lanes = [(-1, x, x["file"], None, ex.get("sfx", {}).get("volume_db", -6))
+                 for x in plan["sfx"] if x["pos"] == c["pos"] and x["file"] in aid]
+        lanes += [(-2, x, x["file"], x["dur"], ex.get("music", {}).get("volume_db", -20))
+                  for x in plan["music"] if x["pos"] == c["pos"] and x["file"] in aid]
+        for lane, x, ap, maxdur, vol in lanes:                 # extra audio tracks (connected clips)
+            d = to_frames(min(audio[ap]["dur"], maxdur or audio[ap]["dur"]), fps)
+            L.append(f'              <asset-clip ref="{aid[ap]}" lane="{lane}" offset="{rt(inside(x["t"]), fps)}" '
+                     f'name={quoteattr(Path(ap).stem)} start="0s" duration="{rt(max(1, d), fps)}">')
+            L.append(f'                <adjust-volume amount="{float(vol):g}dB"/>')
+            L.append("              </asset-clip>")
         # marker at the scene start: name = beat + title, note = note_th. FCPXML markers have no colour
         # attribute, so DaVinci shows them in one colour: the coloured ones are in <ep>_markers.edl
         mname = f'{c.get("beat") or c.get("role", "")} {c.get("title_th", "")}'.strip()
         L.append(f'              <marker start="{rt(c["src_in"], fps)}" duration="{fd}" value={quoteattr(mname)} '
                  f'note={quoteattr(c.get("reason", ""))}/>')
+        for kind, t, name, note in extra_markers(plan, c["pos"], zmode):
+            L.append(f'              <marker start="{rt(inside(t), fps)}" duration="{fd}" value={quoteattr(name)} '
+                     f'note={quoteattr(note)}/>')
         L.append("            </asset-clip>")
     L += ["          </spine>", "        </sequence>", "      </project>", "    </event>", "  </library>",
           "</fcpxml>", ""]
@@ -134,7 +177,7 @@ def split_line(text: str, max_chars: int = 42) -> list[str]:
 
 
 def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, max_sec: float = 5.0,
-              gap: float = 0.6) -> tuple[str, int]:
+              gap: float = 0.6, emphasis: dict | None = None, max_emph: int = 2) -> tuple[str, int]:
     """Subtitles from the word timestamps, moved onto the timeline. A line breaks at a pause,
     at max_chars or max_sec; no line crosses a cut. Returns (srt text, number of lines)."""
     by_file = _words_by_file(segs)
@@ -173,6 +216,9 @@ def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, 
                 done += len(part.replace(" ", ""))
                 pe = s + span * min(1.0, done / len(txt.replace(" ", "") or "x"))
                 n += 1
+                if emphasis is not None:                 # second .srt: key words in [brackets]
+                    from .excite import emphasize
+                    part = emphasize(part, emphasis.get(c["pos"], []), max_emph)
                 lines += [str(n), f"{srt_time(tl0 + ps - lo)} --> {srt_time(tl0 + pe - lo)}", part, ""]
     return "\n".join(lines), n
 
@@ -190,19 +236,45 @@ def tc(frames: int, fps: Fraction) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}:{f:02d}"
 
 
-def build_markers_edl(ep: str, edit: dict, fps: Fraction) -> tuple[str, int]:
-    """One coloured timeline marker per scene, in the EDL form DaVinci Resolve reads with
-    Timelines > Import > Timeline Markers from EDL."""
-    L = [f"TITLE: {ep} markers", "FCM: NON-DROP FRAME", ""]
-    n = 0
+EXTRA_COLOR = {"zoom": "ResolveColorPink", "sfx": "ResolveColorLemon", "music": "ResolveColorSky",
+               "pacing": "ResolveColorRose"}
+
+
+def extra_markers(plan: dict, pos: int, zmode: str = "both") -> list[tuple[str, float, str, str]]:
+    """(kind, source time, name, note) of the Phase 5 markers inside clip `pos`."""
+    out = []
+    if zmode in ("markers", "both"):
+        out += [("zoom", z["t"], f'ZOOM {round(z["scale"] * 100)}%', f'punch-in ({z["kind"]})')
+                for z in plan.get("zooms", []) if z["pos"] == pos]
+    out += [("sfx", x["t"], f'SFX: {x["name"]}', f'{x["reaction"]}' + ("" if x["file"] else " (no sound file yet)"))
+            for x in plan.get("sfx", []) if x["pos"] == pos]
+    out += [("music", x["t"], f'MUSIC: {x["mood"]}', x["title"]) for x in plan.get("music", []) if x["pos"] == pos]
+    out += [("pacing", x["t"], "JUMP CUT?", f'{x["dur"]:.0f} s with no speech and no peak')
+            for x in plan.get("pacing", []) if x["pos"] == pos]
+    return out
+
+
+def build_markers_edl(ep: str, edit: dict, fps: Fraction, plan: dict | None = None,
+                      zmode: str = "both") -> tuple[str, int]:
+    """Coloured timeline markers (one per scene + Phase 5 ZOOM / SFX / MUSIC / JUMP CUT), in the EDL form
+    DaVinci Resolve reads with Timelines > Import > Timeline Markers from EDL."""
+    rows = []
     for c in timeline(edit, fps):
         color = c.get("marker_color") or OLD_ROLE_COLOR.get(c.get("role", ""), "cream")
-        name = f'{c["pos"]:02d} {c.get("beat") or c.get("role", "")} · {c.get("title_th", "")}'.replace("|", "/")
-        n += 1
-        a, b = tc(c["tl_in"], fps), tc(c["tl_in"] + 1, fps)
+        name = f'{c["pos"]:02d} {c.get("beat") or c.get("role", "")} · {c.get("title_th", "")}'
+        rows.append((c["tl_in"], 0, RESOLVE_COLOR.get(color, "ResolveColorCream"), name))
+        lo = float(Fraction(c["src_in"]) / fps)
+        for k, (kind, t, mname, note) in enumerate(extra_markers(plan or {}, c["pos"], zmode)):
+            fr = c["tl_in"] + min(max(to_frames(t - lo, fps), 0), c["dur_f"] - 1)
+            if fr == c["tl_in"]:
+                fr += 1 + k                                    # do not sit on top of the scene marker
+            rows.append((fr, 1, EXTRA_COLOR[kind], f"{mname} · {note}"))
+    L = [f"TITLE: {ep} markers", "FCM: NON-DROP FRAME", ""]
+    for n, (fr, _, color, name) in enumerate(sorted(rows), 1):
+        a, b = tc(fr, fps), tc(fr + 1, fps)
         L += [f"{n:03d}  001      V     C        {a} {b} {a} {b}  ",
-              f" |C:{RESOLVE_COLOR.get(color, 'ResolveColorCream')} |M:{name} |D:1", ""]
-    return "\n".join(L), n
+              f" |C:{color} |M:{name.replace('|', '/')} |D:1", ""]
+    return "\n".join(L), len(rows)
 
 
 def build_youtube_txt(edit: dict) -> str:
@@ -253,12 +325,33 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         if len(rates) > 1:
             log.warning("files have different frame rates %s: timeline uses %s", rates, fps)
 
+    with timer.step("excitement") as st:
+        from . import excite
+        signals, tsegs = excite.load_inputs(work)
+        plan = excite.plan(edit, cfg, signals, tsegs, fps, paths["presets"])
+        audio = {}
+        for x in plan["sfx"] + plan["music"]:
+            if x["file"] and x["file"] not in audio:
+                try:
+                    audio[x["file"]] = media.probe_file(Path(x["file"]), cfg["tools"]["ffprobe"])
+                except RuntimeError as e:
+                    log.warning("cannot read %s: %s", x["file"], e)
+                    x["file"] = None
+        summ = excite.summary(plan)
+        (work / "excitement.json").write_text(json.dumps({"summary": summ, "plan": plan}, ensure_ascii=False,
+                                                         indent=1), encoding="utf-8")
+        info["excitement"] = summ
+        on = [f for f, v in plan["enabled"].items() if v]
+        st["note"] = (f"{summ['zooms']} zoom, {summ['sfx']} SFX ({summ['sfx_placed']} placed), "
+                      f"{summ['music']} music, {len(summ['pacing'])} jump-cut hints" if on else "all off")
+    zmode = cfg.get("excitement", {}).get("zoom", {}).get("mode", "both")
+
     version = str(cfg.get("export", {}).get("fcpxml_version", FCPXML_VERSION))
     other = next(v for v in FCPXML_VERSIONS if v != version)
     with timer.step("fcpxml") as st:
-        fx.write_text(build_fcpxml(ep, edit, files, media_paths, fps, version), encoding="utf-8")
+        fx.write_text(build_fcpxml(ep, edit, files, media_paths, fps, version, plan, audio, cfg), encoding="utf-8")
         alt = out_dir / f"{ep}_fcpxml{other}.fcpxml"     # same timeline, other version (if DaVinci refuses)
-        alt.write_text(build_fcpxml(ep, edit, files, media_paths, fps, other), encoding="utf-8")
+        alt.write_text(build_fcpxml(ep, edit, files, media_paths, fps, other, plan, audio, cfg), encoding="utf-8")
         info["fcpxml_alt"] = alt
         clips = timeline(edit, fps)
         total = sum(c["dur_f"] for c in clips) / fps
@@ -272,9 +365,18 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         srt.write_text(text, encoding="utf-8-sig")   # BOM: Resolve/Windows read Thai correctly
         st["note"] = f"{n} subtitles" + ("" if segs else " (no transcript)")
         info["subs"] = n
+        emph = out_dir / f"{ep}_emphasis.srt"
+        if plan["enabled"]["emphasis"]:
+            text2, _ = build_srt(edit, segs, fps, emphasis=plan["emphasis"],
+                                 max_emph=int(cfg.get("excitement", {}).get("emphasis", {}).get("max_per_line", 2)))
+            emph.write_text(text2, encoding="utf-8-sig")
+            info["emphasis_srt"] = emph
+            st["note"] += f", {text2.count('[')} emphasised words"
+        else:
+            emph.unlink(missing_ok=True)
 
     with timer.step("markers") as st:
-        text, n = build_markers_edl(ep, edit, fps)
+        text, n = build_markers_edl(ep, edit, fps, plan, zmode)
         edl.write_text(text, encoding="utf-8")
         yt.write_text(build_youtube_txt(edit), encoding="utf-8-sig")
         st["note"] = f"{n} coloured markers, YouTube title + chapters"

@@ -74,6 +74,31 @@ pricing:                  # USD per million tokens (cache writes = 1.25x input)
 export:
   fcpxml_version: "1.10"  # main <ep>.fcpxml; the other version (1.9) is also written as <ep>_fcpxml1.9.fcpxml
 
+excitement:               # Phase 5 (each can also be switched per episode in the Monitor review screen)
+  zoom:                   # punch-in at voice peaks (110-120 %): 0.2 s in, hold, ease out
+    enabled: true
+    mode: both            # transform = FCPXML scale keyframes | markers = "ZOOM" markers | both
+    scale_peak: 1.12
+    scale_burst: 1.2      # screams / laughs
+    ease_in: 0.2
+    hold: 1.2
+    ease_out: 0.4
+    min_gap_sec: 8
+  sfx:                    # presets/sfx_map.yaml; sound files in presets/sfx/<name>.wav|mp3
+    enabled: true
+    min_gap_sec: 15
+    volume_db: -6
+  emphasis:               # second .srt with key words in [brackets] for Text+
+    enabled: true
+    max_per_line: 2
+  music:                  # mood per chapter (calm/tense/epic/funny) as markers
+    enabled: true
+    place_tracks: false   # true = also put a track from presets/music/<mood>/ under the chapter
+    volume_db: -20
+  pacing:                 # flag > N s with no speech and no peak ("JUMP CUT?" marker)
+    enabled: true
+    max_quiet_sec: 20
+
 select:
   pass_a_chunks: 10       # Pass A: candidates split into ~N calls
   manual_batch: 50        # Claude Pro mode: at most N clips per copy-paste round

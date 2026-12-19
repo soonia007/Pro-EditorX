@@ -55,7 +55,15 @@ DEFAULTS: dict[str, Any] = {
         "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
         "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
     },
-    "export": {"fcpxml_version": "1.10"},   # 1.10 or 1.9; the other is written as <ep>_fcpxml<v>.fcpxml
+    "export": {"fcpxml_version": "1.10"},
+    "excitement": {   # Phase 5; each feature can also be switched per episode in the Monitor review screen
+        "zoom": {"enabled": True, "mode": "both", "scale_peak": 1.12, "scale_burst": 1.2,
+                 "ease_in": 0.2, "hold": 1.2, "ease_out": 0.4, "min_gap_sec": 8},
+        "sfx": {"enabled": True, "min_gap_sec": 15, "volume_db": -6},
+        "emphasis": {"enabled": True, "max_per_line": 2},
+        "music": {"enabled": True, "place_tracks": False, "volume_db": -20},
+        "pacing": {"enabled": True, "max_quiet_sec": 20},
+    },   # 1.10 or 1.9; the other is written as <ep>_fcpxml<v>.fcpxml
     "select": {
         "pass_a_chunks": 10,
         "manual_batch": 50,

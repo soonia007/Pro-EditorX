@@ -41,7 +41,8 @@ SCHEMA_B = {   # the output format of prompts/select_story.md
             "type": "object",
             "properties": {"id": {"type": "integer"}, "beat": {"type": "string", "enum": BEATS},
                            "marker_color": {"type": "string"}, "note_th": {"type": "string"},
-                           "hook_cold_open": {"type": "boolean"}},
+                           "hook_cold_open": {"type": "boolean"},
+                           "emphasis_th": {"type": "array", "items": {"type": "string"}}},   # optional (Phase 5)
             "required": ["id", "beat", "marker_color", "note_th", "hook_cold_open"], "additionalProperties": False}},
     },
     "required": ["episode_title_th", "thumbnail_idea_th", "chapters", "segments"], "additionalProperties": False,
@@ -135,8 +136,15 @@ def check_b(cands: dict[int, dict]):
     return check
 
 
-def story_system(template: str, tmin: float, tmax: float) -> str:
-    return template.replace("{target_min}", f"{tmin:g}").replace("{target_max}", f"{tmax:g}")
+EMPHASIS_ASK = ("\n\nAlso, for each segment, add \"emphasis_th\": up to 4 short key words or phrases copied exactly "
+                "from that clip's transcript (screams, the key thing that happens). They are highlighted in the "
+                "subtitles, at most 2 per line.")
+
+
+def story_system(template: str, tmin: float, tmax: float, emphasis: bool = False) -> str:
+    """The user's story prompt (verbatim) with the target filled in; code adds the emphasis request."""
+    out = template.replace("{target_min}", f"{tmin:g}").replace("{target_max}", f"{tmax:g}")
+    return out + EMPHASIS_ASK if emphasis else out
 
 
 # ---------------------------------------------------------------- post-check (code, not Claude)
@@ -205,9 +213,10 @@ def postcheck(raw: dict, rated: dict[int, dict], cands: dict[int, dict], files: 
         return {"cand": sg["id"], "f": c["f"], "s": round(s, 2), "e": round(e, 2), "role": sg["role"],
                 "beat": beat, "marker_color": MARKER_COLOR.get(beat, "cream"),
                 "title_th": r.get("title_th", ""), "keep": r.get("keep", 0),
-                "score": c["score"], "reason": sg.get("reason", "")}
+                "score": c["score"], "reason": sg.get("reason", ""), "emphasis": sg.get("emphasis", [])}
 
     plan = [{"id": sg["id"], "beat": sg["beat"], "reason": sg.get("note_th", ""),
+             "emphasis": [w for w in sg.get("emphasis_th", []) if isinstance(w, str) and w.strip()][:4],
              "role": "hook_cold_open" if sg.get("hook_cold_open") else sg["beat"]} for sg in raw["segments"]]
     hooks = [x for x in (finish(sg) for sg in plan if sg["role"] == "hook_cold_open") if x]
     body = [x for x in (finish(sg) for sg in plan if sg["role"] != "hook_cold_open") if x]
@@ -433,7 +442,8 @@ def select(ep: str, cfg: dict, target: float | None = None, force: bool = False,
     files = probe["files"]
     tmin, tmax = target_range(cfg, target)
     sys_a = (paths["prompts"] / "select_chunk.md").read_text(encoding="utf-8")
-    sys_b = story_system((paths["prompts"] / "select_story.md").read_text(encoding="utf-8"), tmin, tmax)
+    sys_b = story_system((paths["prompts"] / "select_story.md").read_text(encoding="utf-8"), tmin, tmax,
+                         emphasis=bool(cfg.get("excitement", {}).get("emphasis", {}).get("enabled", True)))
     timer = StepTimer()
 
     if dry_run:
