@@ -127,6 +127,43 @@ def _bad_answer(md: Path, answer: Path, step: str, err: str) -> None:
                      error_th=_th_reason(err))
 
 
+def _ask_round(st, *, round_prompt, pa, aa, md, cands, got, sig, part_p, a_p, cands_list, sc) -> list[dict]:
+    """One copy-paste round of step 1: ask for unrated clips, take the answer, keep partial ratings."""
+    text, prog = round_prompt()
+    if not pa.exists() or pa.read_text(encoding="utf-8") != text:
+        pa.write_text(text, encoding="utf-8")
+    if not _fresh(aa, pa):
+        st["note"] = f"waiting for your answer ({prog['rated']}/{prog['total']} rated)"
+        _need_answer(pa, aa, f"Step 1 of 2 (rate clips, part {prog['round']}/{prog['rounds']})", prog)
+    try:
+        data = _check(aa, sel.SCHEMA_A, check_partial(set(cands)))
+    except WrongStep as e:
+        st["note"] = "answer for the other step"
+        _wrong_step(pa, aa, "Step 1 of 2", str(e))
+    except ValueError as e:
+        st["note"] = "invalid answer"
+        _bad_answer(md, aa, "Step 1 of 2", str(e))
+    asked = {json.loads(line)["id"] for line in text.split("## Input", 1)[1].splitlines()
+             if line.startswith("{")}
+    new = {str(x["id"]): x for x in data["items"] if x["id"] in asked or str(x["id"]) not in got}
+    if not new:
+        st["note"] = "answer has none of the clips asked for"
+        _wrong_step(pa, aa, "Step 1 of 2", "คำตอบนี้ไม่มีช่วงที่ขอในข้อความรอบนี้ (อาจเป็นคำตอบเก่า): "
+                    "กด Copy ข้อความขั้น 1 ใหม่ แล้วถาม Claude อีกครั้ง")
+    got.update(new)
+    sel._dump(part_p, {"sig": sig, "items": got})
+    if len(got) < len(cands_list):
+        aa.write_text("", encoding="utf-8")          # next round: ask only for the clips still missing
+        text, prog = round_prompt()
+        pa.write_text(text, encoding="utf-8")
+        st["note"] = f"{prog['rated']}/{prog['total']} rated, next part"
+        _need_answer(pa, aa, f"Step 1 of 2 (rate clips, part {prog['round']}/{prog['rounds']})", prog)
+    rated_list = sorted(got.values(), key=lambda x: x["id"])
+    sel._dump(a_p, {"model": "claude.ai (manual)", "items": rated_list})
+    st["note"] = f"{sum(r['keep'] >= int(sc['min_keep']) for r in rated_list)}/{len(rated_list)} keep >= 5"
+    return rated_list
+
+
 def select_manual(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[dict], cands_list: list[dict],
                   sys_a: str, sys_b: str, tmin: float, tmax: float, force: bool) -> tuple[StepTimer, dict]:
     sc = cfg["select"]
@@ -163,38 +200,13 @@ def select_manual(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[
                 prog = {"rated": len(got), "total": len(cands_list), "batch": len(batch), "round": k, "rounds": rounds}
                 return chat_prompt(sys_a, sel.a_user_msg(batch, k, rounds), sel.SCHEMA_A, extra), prog
 
-            text, prog = round_prompt()
-            if not pa.exists() or pa.read_text(encoding="utf-8") != text:
-                pa.write_text(text, encoding="utf-8")
-            if not _fresh(aa, pa):
-                st["note"] = f"waiting for your answer ({prog['rated']}/{prog['total']} rated)"
-                _need_answer(pa, aa, f"Step 1 of 2 (rate clips, part {prog['round']}/{prog['rounds']})", prog)
-            try:
-                data = _check(aa, sel.SCHEMA_A, check_partial(set(cands)))
-            except WrongStep as e:
-                st["note"] = "answer for the other step"
-                _wrong_step(pa, aa, "Step 1 of 2", str(e))
-            except ValueError as e:
-                st["note"] = "invalid answer"
-                _bad_answer(md, aa, "Step 1 of 2", str(e))
-            asked = {json.loads(line)["id"] for line in text.split("## Input", 1)[1].splitlines()
-                     if line.startswith("{")}
-            new = {str(x["id"]): x for x in data["items"] if x["id"] in asked or str(x["id"]) not in got}
-            if not new:
-                st["note"] = "answer has none of the clips asked for"
-                _wrong_step(pa, aa, "Step 1 of 2", "คำตอบนี้ไม่มีช่วงที่ขอในข้อความรอบนี้ (อาจเป็นคำตอบเก่า): "
-                            "กด Copy ข้อความขั้น 1 ใหม่ แล้วถาม Claude อีกครั้ง")
-            got.update(new)
-            sel._dump(part_p, {"sig": sig, "items": got})
-            if len(got) < len(cands_list):
-                aa.write_text("", encoding="utf-8")          # next round: ask only for the clips still missing
-                text, prog = round_prompt()
-                pa.write_text(text, encoding="utf-8")
-                st["note"] = f"{prog['rated']}/{prog['total']} rated, next part"
-                _need_answer(pa, aa, f"Step 1 of 2 (rate clips, part {prog['round']}/{prog['rounds']})", prog)
-            rated_list = sorted(got.values(), key=lambda x: x["id"])
-            sel._dump(a_p, {"model": "claude.ai (manual)", "items": rated_list})
-            st["note"] = f"{sum(r['keep'] >= int(sc['min_keep']) for r in rated_list)}/{len(rated_list)} keep >= 5"
+            if len(got) >= len(cands_list):          # same clips as before (e.g. forced re-analysis): reuse
+                rated_list = sorted(got.values(), key=lambda x: x["id"])
+                sel._dump(a_p, {"model": "claude.ai (manual)", "items": rated_list})
+                st["note"] = "reused: same clips as the last rating"
+            else:
+                rated_list = _ask_round(st, round_prompt=round_prompt, pa=pa, aa=aa, md=md, cands=cands, got=got,
+                                        sig=sig, part_p=part_p, a_p=a_p, cands_list=cands_list, sc=sc)
     rated = {r["id"]: r for r in rated_list}
 
     # Pass B: the prompt carries the target, so a new --target writes a new prompt

@@ -437,3 +437,19 @@ def test_structure_warnings():
     good = [sg("hook", 25, "hook_cold_open"), sg("goal", 60), sg("tension", 120), sg("funny", 120),
             sg("tension", 120), sg("peak", 100), sg("ending", 60)]
     assert sel.structure_warnings(good) == []
+
+
+def test_manual_reanalysis_same_clips_reuses_ratings(proj):
+    """A forced re-analysis that rewrites identical candidates: step 1 is not asked again (used to crash)."""
+    cfg = load_config(proj / "config.yaml")
+    md = proj / "work/ep01/manual"
+    with pytest.raises(ManualStep):
+        sel.select("ep01", cfg, manual=True)
+    (md / "1_pass_a_answer.txt").write_text(_items(range(40)), encoding="utf-8")
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True)
+    cp = proj / "work/ep01/candidates.json"
+    time.sleep(0.02)
+    cp.write_text(cp.read_text(encoding="utf-8"), encoding="utf-8")     # same clips, newer file
+    with pytest.raises(ManualStep, match="Step 2"):
+        sel.select("ep01", cfg, manual=True)

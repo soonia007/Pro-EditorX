@@ -805,7 +805,9 @@ async function startJob(kind, force) {
   const heavy = kind === "analyze" || (kind === "run" && !e.analyzed);
   if (heavy && !await confirmBox(kind === "analyze" ? "วิเคราะห์ใหม่?" : "เริ่มเลยไหม?",
       `วิดีโอ ${e.hours} ชม. ใช้การ์ดจอประมาณ <b>${e.analyze_min} นาที</b> แล้วต่อด้วยเลือกฉาก${e.mode === "manual" ? " (หยุดรอคุณ copy-paste กับ Claude Pro)" : ""}` +
-      (kind === "analyze" && e.analyzed ? `<label class="row small" style="margin-top:12px"><input type="checkbox" id="forceChk" style="accent-color:#8b5cf6"> ทำใหม่ทั้งหมด (ปกติจะข้ามขั้นที่เสร็จแล้ว)</label>` : ""))) return;
+      (kind === "analyze" && e.analyzed ? `<label class="row small" style="margin-top:12px"><input type="checkbox" id="forceChk" style="accent-color:#8b5cf6"> ทำใหม่ทั้งหมด (ปกติจะข้ามขั้นที่เสร็จแล้ว)</label>
+       <div class="small mut" style="margin-top:6px">ไม่ติ๊ก = ไม่มีอะไรเปลี่ยน (ทุกขั้นเสร็จแล้ว) · ติ๊ก = ถอดเสียงใหม่ทั้งหมด
+       ${e.selected ? "<br><b style='color:var(--warn)'>ถ้าช่วงที่ได้เปลี่ยน ต้องเลือกฉากกับ Claude ใหม่ และที่แก้ไว้ในหน้าตรวจฉากจะหาย</b>" : ""}</div>` : ""))) return;
   if (kind === "analyze" && $("#forceChk")) force = $("#forceChk").checked;
   try { const v = await post("/api/jobs", {ep: cur, kind, force: !!force}); started(v); tab = kind === "export" ? tab : "run"; renderEp(); loadEps(); }
   catch (err) { fail(err); }
