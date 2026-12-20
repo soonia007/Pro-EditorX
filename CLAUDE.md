@@ -22,7 +22,7 @@ File > Import > Timeline. Resolve free has no scripting: NEVER use the Resolve A
 - inbox/    raw recordings (input, never modified)
 - work/     per-episode intermediates (audio, transcript, candidates, edit)
 - output/   final .fcpxml + .srt for Resolve
-- presets/  style presets (pacing, length, tone)
+- presets/  games/<game>.yaml, learnings.md (injected into the story prompt), sfx, music, fixes
 - prompts/  Claude prompt templates
 - docs/     design notes, formats (fcpxml, edit.json schema)
 - src/proeditorx/  package code; tests/ pytest
@@ -55,6 +55,6 @@ Must run on Windows (NVIDIA) AND macOS (Apple Silicon).
   (default from select_mode = manual: copy-paste through a Claude Pro chat; the user has no API key)
 - `proeditorx export <ep>` -> output/ (.fcpxml 1.10 + _fcpxml1.9, .srt, _markers.edl, _youtube.txt);
   `proeditorx validate <ep>`; `run` = analyze + select + export. DaVinci steps: docs/davinci_import.md
-- `proeditorx monitor` (ProEditorX.bat / .command; `ui` = alias): http://127.0.0.1:8787, localhost only
-- `proeditorx thai-model [--off]`: Thai Whisper text pass (subtitles.py, refine.py, subtitle_fixes.txt)
+- `proeditorx monitor` (ProEditorX.bat/.command): 127.0.0.1:8787 · `thai-model` · `--game <preset>`
+- install.ps1 / install.sh (.venv); exporters are pluggable (docs/exporters.md)
 - `pytest` (needs ffmpeg; builds a synthetic sample; Claude calls use a fake client)

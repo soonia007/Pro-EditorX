@@ -223,9 +223,9 @@ def build_srt(edit: dict, segs: list[dict], fps: Fraction, max_chars: int = 42, 
     return "\n".join(lines), n
 
 
-RESOLVE_COLOR = {"red": "ResolveColorRed", "blue": "ResolveColorBlue", "yellow": "ResolveColorYellow",
-                 "purple": "ResolveColorPurple", "green": "ResolveColorGreen", "cyan": "ResolveColorCyan",
-                 "cream": "ResolveColorCream"}
+RESOLVE_COLOR = {c: "ResolveColor" + c.capitalize() for c in
+                 ("red", "blue", "yellow", "purple", "green", "cyan", "cream", "pink", "fuchsia", "rose",
+                  "lavender", "sky", "mint", "lemon", "sand", "cocoa")}
 OLD_ROLE_COLOR = {"hook_cold_open": "red", "intro": "blue", "build": "yellow", "peak": "purple",
                   "resolution": "cyan", "outro": "cyan"}   # edit.json files made before beats had colours
 
@@ -307,6 +307,12 @@ def export(ep: str, cfg: dict, force: bool = False) -> tuple[StepTimer, dict]:
         return timer, info
 
     edit = _load(edit_p)
+    from . import games
+    gcol = games.load(cfg, games.episode_game(cfg, ep)).get("marker_colors") or {}
+    for sg in edit["segments"]:                         # the game's marker colours win
+        beat = "hook" if sg.get("role") == "hook_cold_open" else sg.get("beat")
+        if beat in gcol:
+            sg["marker_color"] = gcol[beat]
     probe_p = work / "probe.json"
     probe = _load(probe_p)
     files = probe["files"]

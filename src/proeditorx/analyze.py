@@ -191,12 +191,20 @@ def analyze(ep: str, cfg: dict, force: bool = False, transcript: bool = True,
     # 5. candidates
     cand_p = work / "candidates.json"
     kw_p = paths["presets"] / a["keywords_file"]
+    from . import games
+    game_id = games.episode_game(cfg, ep)
+    game = games.load(cfg, game_id)
+    game_deps = [p for p in (games.games_dir(cfg) / f"{game_id}.yaml" if game_id else None,
+                             games.meta_path(cfg, ep)) if p is not None and p.exists()]
     with timer.step("candidates") as st:
-        if not force and _fresh(cand_p, sig_p, tr_p, kw_p) and _load(cand_p).get("v") == TEXT_VERSION:
+        if not force and _fresh(cand_p, sig_p, tr_p, kw_p, *game_deps) and _load(cand_p).get("v") == TEXT_VERSION \
+                and _load(cand_p).get("game", "") == (game_id or ""):
             st["note"] = "cached"
         else:
+            kws = cand.load_keywords(kw_p) + [k for k in game.get("keywords", []) if k]
             res = cand.build(ep, [{"off": f["off"], "dur": f["dur"]} for f in files], sig, segs,
-                             cand.load_keywords(kw_p), a)
+                             list(dict.fromkeys(kws)), a)
+            res["game"] = game_id or ""
             _dump(cand_p, res)
             st["note"] = (f"{len(res['c'])} kept = {res['keep'] * 100:.0f}% of runtime, "
                           f"{cand_p.stat().st_size / 1024:.0f} KB")

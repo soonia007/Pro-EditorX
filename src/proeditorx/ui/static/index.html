@@ -718,7 +718,11 @@ function renderEp() {
   const e = epData, ed = e.edit, segs = ed ? ed.segments : [];
   const onSec = segs.filter(s => !s.skip).reduce((a, s) => a + s.e - s.s, 0);
   $("#view").innerHTML = `
-  <div class="hero"><div class="grow"><div class="kicker"><span class="pill">${esc(e.name)}</span><span>เป้าหมาย ${e.target[0]}–${e.target[1]} นาที</span>
+  <div class="hero"><div class="grow"><div class="kicker"><span class="pill">${esc(e.name)}</span>
+      <select class="input" style="width:auto;padding:3px 8px;font-size:12.5px" title="game preset (presets/games)" onchange="setGame(this.value)">
+        <option value="" ${e.game ? "" : "selected"}>เกม: ไม่ระบุ</option>
+        ${(e.games || []).map(g => `<option value="${esc(g.id)}" ${g.id === e.game ? "selected" : ""}>เกม: ${esc(g.title)}</option>`).join("")}</select>
+      <span>เป้าหมาย ${e.target[0]}–${e.target[1]} นาที</span>
       <span>·</span><span>เลือกฉากด้วย ${e.mode === "api" ? "Claude API" : "Claude Pro"}</span><a href="#" onclick="openSettings();return false">ตั้งค่า</a></div>
     <h1>${esc(ed ? ed.title_th : e.name)}</h1>${ed && ed.thumbnail_idea_th ? `<div class="mut small" style="margin-top:6px">🖼️ ไอเดียภาพปก: ${esc(ed.thumbnail_idea_th)}</div>` : ""}</div></div>
   <div class="stats">
@@ -737,6 +741,12 @@ function renderEp() {
   if (tab === "review" && ed) loadExcite();
   if (ed && e.mode === "api") api(`/api/cost?ep=${encodeURIComponent(e.name)}`).then(d => { if (d.ep && $("#statCost"))
     $("#statCost").innerHTML = `${d.ep.thb.toFixed(2)}<small>บาท · ${d.ep.tokens.toLocaleString()} tokens</small>`; }).catch(() => {});
+}
+async function setGame(g) {
+  try { await post(`/api/episodes/${encodeURIComponent(cur)}/game`, {game: g});
+        toast(g ? "ตั้งเกมแล้ว: คำสำคัญและเป้าหมายของเกมจะใช้ตอนวิเคราะห์ / เลือกฉาก / export ครั้งต่อไป" : "ไม่ระบุเกม");
+        loadEp(cur); }
+  catch (e) { fail(e); loadEp(cur); }
 }
 function setTab(t) { tab = t; renderEp(); if (t === "run" && epData.analyzed && epData.mode === "manual" && !epData.selected && !(job && job.state === "running")) loadManual(); }
 

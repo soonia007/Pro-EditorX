@@ -1,0 +1,16 @@
+# Game preset: used with --game subnautica2 or the game dropdown in Monitor.
+title: Subnautica 2
+description: >
+  Two friends in co-op underwater survival on an alien ocean planet. Danger comes from running out
+  of oxygen, deep-sea creatures and darkness; progress is crafting, base building and new biomes.
+target_minutes: [30, 40]
+keywords: [ออกซิเจน, อากาศ, หายใจ, จม, ลึก, ฉลาม, ตัวใหญ่, สัตว์, กัด, ช่วยด้วย, ตาย, ฐาน, คราฟต์, ยาน, เรือ, แบต, สแกน]
+beats:
+  hook: a creature attack, a near-drowning or a death in the deep, cut just before the outcome
+  goal: what they must reach or build this episode (a new base, an oxygen upgrade, a signal, a deeper biome)
+  tension: oxygen running low, a roar nearby, lost in the dark, a long dive
+  peak: a big creature encounter, a death, escaping with seconds of oxygen left
+  funny: panicking, blaming each other, being bitten by small fish, fighting over items
+  ending: safe back at base, plus a tease of the next dive or creature
+  filler: crafting menus, inventory sorting, swimming in silence
+marker_colors: {hook: red, goal: blue, tension: yellow, peak: purple, funny: green, ending: cyan, filler: cream}

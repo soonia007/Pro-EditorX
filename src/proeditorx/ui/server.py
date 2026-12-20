@@ -328,9 +328,16 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
                     durs[f.name] = 0.0
             rows.append({"name": f.name, "gb": round(f.stat().st_size / 1e9, 2), "dur": durs[f.name]})
         hours = sum(r["dur"] for r in rows) / 3600
+        from .. import games
+        gid = games.episode_game(c, ep)
+        try:
+            g = games.load(c, gid)
+        except ValueError:
+            g, gid = {}, None
         info.update(file_list=rows, hours=round(hours, 2),
                     analyze_min=round(hours * MIN_PER_HOUR.get(c["whisper_model"], 3.6) + 1, 1),
-                    mode=resolve_mode(c), target=c["target_minutes"],
+                    mode=resolve_mode(c), target=g.get("target_minutes") or c["target_minutes"],
+                    game=gid, games=games.list_games(c),
                     api_key=bool(os.environ.get("ANTHROPIC_API_KEY")))
         cand = work / "candidates.json"
         if cand.exists():
@@ -344,10 +351,13 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             cost = json.loads(cost_p.read_text(encoding="utf-8"))
             info["cost_thb"] = cost.get("total_thb")
         out = c["paths"]["output"]
-        alt = [p for p in sorted(out.glob(f"{ep}_fcpxml*.fcpxml"))]
-        info["outputs"] = [str(p) for p in (out / f"{ep}.fcpxml", out / f"{ep}.srt", out / f"{ep}_emphasis.srt",
-                                             out / f"{ep}_markers.edl", out / f"{ep}_youtube.txt", *alt[:1])
-                           if p.exists()]
+        from ..exporters import get_exporter
+        try:
+            exp = get_exporter(c)
+            info["outputs"] = [str(p) for p in exp.outputs(ep, c)]
+            info["exporter"] = {"name": exp.name, "description": exp.description}
+        except (ValueError, ImportError) as e:
+            info["outputs"], info["exporter"] = [], {"name": "?", "description": str(e)}
         if "edit" in info and info["edit"].get("chapters"):
             from ..select import chapter_times
             info["edit"]["chapters_t"] = chapter_times(info["edit"])
@@ -407,9 +417,13 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         job.end_stage("done")
 
     def do_export(job: Job, c: dict, ep: str, force: bool) -> None:
-        from ..export import export
+        from ..exporters import get_exporter
         job.begin_stage("export")
-        timer, info = export(ep, c, force=force)
+        exporter = get_exporter(c)
+        ok, why = exporter.available(c)
+        if not ok:
+            raise RuntimeError(f"exporter {exporter.name}: {why}")
+        timer, info = exporter.export(ep, c, force=force)
         tables(job, timer)
         rep = info.get("validate")
         if rep and not rep["ok"]:
@@ -570,6 +584,23 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
             return mon.add_back(work_of(ep), int(body["cand"]), float(cfg()["select"]["handle_sec"]))
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(400, str(e))
+
+    # -- game presets
+    @app.get("/api/games")
+    def games_list():
+        from .. import games
+        return games.list_games(cfg())
+
+    @app.post("/api/episodes/{ep}/game")
+    def set_game(ep: str, body: dict = Body(...)):
+        from .. import games
+        guard(ep)
+        c = cfg()
+        try:
+            games.set_episode_game(c, ep_name(ep), body.get("game") or None)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"game": games.episode_game(c, ep)}
 
     # -- excitement layer (Phase 5): per-episode switches + what export will add
     @app.get("/api/episodes/{ep}/excitement")

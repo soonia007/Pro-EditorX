@@ -17,6 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("ep", help="episode folder name inside inbox/")
     an.add_argument("--force", action="store_true", help="redo every step")
     an.add_argument("--no-transcript", action="store_true", help="skip whisper (signals only)")
+    an.add_argument("--game", help="game preset (presets/games/<game>.yaml); remembered for the episode")
     for name, hlp in (("select", "work/<ep>/candidates.json -> work/<ep>/edit.json (Claude)"),
                       ("run", "analyze + select + export")):
         sp = sub.add_parser(name, help=hlp)
@@ -27,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--manual", action="store_true",
                         help="use a Claude Pro chat (claude.ai) by copy-paste (default: config select_mode)")
         sp.add_argument("--api", action="store_true", help="use the Claude API even if select_mode is manual")
+        sp.add_argument("--game", help="game preset (presets/games/<game>.yaml); remembered for the episode")
         if name == "run":
             sp.add_argument("--no-transcript", action="store_true", help=argparse.SUPPRESS)
     th = sub.add_parser("thai-model", help="one-time setup: Thai fine-tuned Whisper for better subtitle text")
@@ -41,7 +43,16 @@ def main(argv: list[str] | None = None) -> int:
     ex = sub.add_parser("export", help="work/<ep>/edit.json -> output/<ep>.fcpxml + .srt (DaVinci Resolve)")
     ex.add_argument("ep", help="episode folder name")
     ex.add_argument("--force", action="store_true", help="rewrite the files")
+    ex.add_argument("--game", help="game preset (presets/games/<game>.yaml); remembered for the episode")
     args = parser.parse_args(argv)
+    if getattr(args, "game", None) is not None and getattr(args, "ep", None):
+        from .config import load_config
+        from .games import set_episode_game
+        try:
+            set_episode_game(load_config(args.config), args.ep, args.game if args.game.lower() != "none" else None)
+        except ValueError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     for noisy in ("httpx", "httpcore", "httpx2", "httpcore2", "huggingface_hub", "faster_whisper"):
@@ -150,11 +161,15 @@ def _select_cmd(args) -> int:
 
 def _export_cmd(args) -> int:
     from .config import load_config
-    from .export import export
+    from .exporters import get_exporter
     cfg = load_config(args.config)
     try:
-        timer, info = export(args.ep, cfg, force=args.force)
-    except (FileNotFoundError, RuntimeError) as e:
+        exporter = get_exporter(cfg)
+        ok, why = exporter.available(cfg)
+        if not ok:
+            raise RuntimeError(f"exporter {exporter.name}: {why}")
+        timer, info = exporter.export(args.ep, cfg, force=args.force)
+    except (FileNotFoundError, RuntimeError, ValueError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     print("\n" + timer.table())

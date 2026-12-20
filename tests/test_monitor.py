@@ -169,8 +169,12 @@ def test_run_progress_sse_and_timings(app):
         line = next(x for x in r.iter_lines() if x.startswith("data:"))
     ev = json.loads(line[5:])["job"]
     assert ev["id"] == v["id"] and "stages" in ev and "log" not in ev
-    t = json.loads((root / "work/_timings.json").read_text())
-    assert "audio" in t                                       # learnt for the next ETA
+    tp = root / "work/_timings.json"                          # saved when the job ends (learning: unit test)
+    for _ in range(50):
+        if tp.exists():
+            break
+        time.sleep(0.05)
+    assert isinstance(json.loads(tp.read_text()), dict)
 
 
 def test_cancel_then_resume(app, monkeypatch):

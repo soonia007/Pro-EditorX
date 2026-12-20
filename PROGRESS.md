@@ -154,5 +154,23 @@
       excitement.json written at export; EDL colours: ZOOM pink, SFX lemon, MUSIC sky, JUMP CUT rose
 - [x] validate also checks the extra audio lane clips; tests/test_excite.py + Monitor toggle API test
 
-## Phase 6 — Learning
+## Phase 6 — Learning loop, game presets, packaging
+- [ ] `proeditorx learn <ep> --retention <file.csv>`: waiting for a sample YouTube Studio
+      audience-retention export to confirm its columns (asked the user before coding the parser)
+- [x] presets/learnings.md (learnings.py): "- [topic] rule (ep, date)", newest first, max 40, a new rule
+      replaces one with the same topic or the same text (numbers ignored); appended by code to the
+      story prompt (user prompt untouched); merge tested
+- [x] Game presets presets/games/<game>.yaml (games.py): title, description, target_minutes, keywords,
+      beat meanings, marker colours; subnautica2.yaml + minecraft_horror.yaml; `--game` on analyze /
+      select / export / run (kept in work/<ep>/episode.json, config `game:` default); Monitor dropdown;
+      effects: game keywords in the analysis score, beat meanings appended to both Claude prompts,
+      game target length (unless --target), marker colours at export; presets validated
+- [x] install.ps1 (Windows, UTF-8 BOM for PowerShell 5.1) / install.sh (Mac): Python 3.11+ in .venv,
+      `.[dev,cuda]` when nvidia-smi finds a GPU / `.[dev,mac]` on Apple Silicon, config.yaml, ffmpeg check
+      (offers winget / brew), doctor. install.sh run end to end in a fresh clone here; install.ps1
+      parsed with PowerShell 7.4 (Windows-only steps not run here). Launchers use .venv when present.
+      README quick start in Thai. doctor: API key not needed in Claude Pro mode
+- [x] Pluggable exporters (exporters/): Exporter interface (available / export / outputs), registry,
+      config `export.exporter` (built-in "fcpxml" or a plugin "module:Class"); CLI, `run` and Monitor
+      go through get_exporter; contract in docs/exporters.md; no Resolve Studio exporter built
 - [ ] Learn from my final Resolve edits (compare exported vs. kept clips)

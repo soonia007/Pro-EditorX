@@ -64,6 +64,12 @@ def check_whisper() -> Check:
 def check_api_key() -> Check:
     if os.environ.get("ANTHROPIC_API_KEY"):
         return (True, "ANTHROPIC_API_KEY set", "")
+    try:
+        from .config import load_config, select_mode
+        if select_mode(load_config()) == "manual":
+            return (True, "not needed (scenes are picked with Claude Pro, copy-paste)", "")
+    except Exception:
+        pass
     return (False, "ANTHROPIC_API_KEY not set",
             "Set env var ANTHROPIC_API_KEY (Windows: setx ANTHROPIC_API_KEY ... | Mac: export in ~/.zshrc)")
 

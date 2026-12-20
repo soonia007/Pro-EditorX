@@ -40,6 +40,7 @@ mic_track: 2
 partner_track: 3
 
 target_minutes: [30, 40]
+game: null               # default game preset: subnautica2 | minecraft_horror | ... (presets/games/)
 
 analyze:
   parallel_files: 3       # files extracted at the same time
@@ -75,6 +76,7 @@ pricing:                  # USD per million tokens (cache writes = 1.25x input)
   claude-opus-5-5: {input: 4.0, output: 20.0, cache_read: 0.20}
 
 export:
+  exporter: fcpxml        # pluggable (docs/exporters.md); a plugin: "package.module:ClassName"
   fcpxml_version: "1.10"  # main <ep>.fcpxml; the other version (1.9) is also written as <ep>_fcpxml1.9.fcpxml
 
 excitement:               # Phase 5 (each can also be switched per episode in the Monitor review screen)

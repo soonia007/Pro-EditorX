@@ -440,10 +440,17 @@ def select(ep: str, cfg: dict, target: float | None = None, force: bool = False,
     cands = {c["id"]: c for c in cands_list}
     probe = _load(work / "probe.json")
     files = probe["files"]
-    tmin, tmax = target_range(cfg, target)
-    sys_a = (paths["prompts"] / "select_chunk.md").read_text(encoding="utf-8")
+    from . import games, learnings
+    game = games.load(cfg, games.episode_game(cfg, ep))
+    if target is None and game.get("target_minutes"):
+        tmin, tmax = (float(x) for x in game["target_minutes"])
+    else:
+        tmin, tmax = target_range(cfg, target)
+    # the user's prompts stay verbatim; code appends the game's beat meanings and the learnt rules
+    sys_a = (paths["prompts"] / "select_chunk.md").read_text(encoding="utf-8") + games.prompt_block(game)
     sys_b = story_system((paths["prompts"] / "select_story.md").read_text(encoding="utf-8"), tmin, tmax,
-                         emphasis=bool(cfg.get("excitement", {}).get("emphasis", {}).get("enabled", True)))
+                         emphasis=bool(cfg.get("excitement", {}).get("emphasis", {}).get("enabled", True))) \
+        + games.prompt_block(game) + learnings.prompt_block(paths["presets"])
     timer = StepTimer()
 
     if dry_run:

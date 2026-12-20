@@ -1,53 +1,52 @@
 # Pro-EditorX
 
-Auto-cut 3–4 h Thai co-op gameplay recordings into a 30–40 min YouTube episode,
-exported as `.fcpxml` + `.srt` for DaVinci Resolve (free) via
-File > Import > Timeline.
+ตัดคลิปเกมยาว 3–4 ชั่วโมง (คุยภาษาไทย, เล่น 2 คน) ให้เหลือตอน YouTube 30–40 นาทีที่มันส์
+แล้วส่งออกเป็นไทม์ไลน์ให้ DaVinci Resolve (ฟรี) เปิดได้เลย ไม่มีการ render วิดีโอใหม่
 
-## Install
-Requires Python 3.11+ and ffmpeg/ffprobe on PATH.
+## เริ่มใช้งาน (ครั้งแรก)
 
-```
-pip install -e ".[dev,cuda]"   # Windows + NVIDIA: adds cuBLAS 12 + cuDNN 9
-pip install -e ".[dev,mac]"    # macOS Apple Silicon: adds mlx-whisper
-cp config.example.yaml config.yaml
-```
-Set `ANTHROPIC_API_KEY` in your environment.
+**Windows** (ต้องมี Python 3.11+ และ ffmpeg สคริปต์จะช่วยติดตั้ง ffmpeg ให้)
+1. ดาวน์โหลดโปรเจกต์: `git clone https://github.com/soonia007/Pro-EditorX.git`
+2. ในโฟลเดอร์โปรเจกต์ เปิด PowerShell แล้วรัน:
+   `powershell -ExecutionPolicy Bypass -File install.ps1`
+3. ดับเบิลคลิก **ProEditorX.bat** แล้วเบราว์เซอร์จะเปิดหน้า Monitor (http://127.0.0.1:8787)
 
-## Use
-Easiest: double-click **ProEditorX.bat** (Windows) or **ProEditorX.command** (Mac), or run
-`proeditorx monitor`. The browser opens on http://127.0.0.1:8787 and everything is done there:
-copy a folder of recordings into `inbox/`, click Start on the card that appears, follow the
-progress, pick scenes with Claude, review (drag, drop, preview) and export for DaVinci.
+**Mac (Apple Silicon)**
+1. `git clone https://github.com/soonia007/Pro-EditorX.git`
+2. ในโฟลเดอร์โปรเจกต์: `bash install.sh`
+3. ดับเบิลคลิก **ProEditorX.command**
 
-Command line, same steps:
-```
-proeditorx doctor
-proeditorx analyze ep01          # reads inbox/ep01/*.mkv|*.mp4 in filename order
-```
-Writes `work/ep01/` (probe, transcript, signals, candidates.json) and prints a
-timing table. Re-running skips finished steps; `--force` redoes everything.
+สคริปต์ติดตั้งจะ: สร้าง Python ของโปรเจกต์ใน `.venv`, ติดตั้งทุกอย่าง (Windows ที่มีการ์ด NVIDIA จะลง CUDA ให้),
+สร้าง `config.yaml`, เช็ก ffmpeg แล้วรัน `proeditorx doctor` ให้ดูว่าพร้อมไหม · รันซ้ำได้เพื่ออัปเดต
 
-```
-proeditorx select ep01 --dry-run   # cost estimate in THB, no API call
-proeditorx select ep01 --target 35 # Claude picks the story -> work/ep01/edit.json
-proeditorx run ep01                # analyze + select + export
-```
-No API key? Use a Claude Pro chat instead (copy-paste, 0 THB):
-```
-proeditorx select ep01 --manual    # run again after each pasted answer
-```
-It writes `work/ep01/manual/1_pass_a_prompt.txt`: paste it into claude.ai, save the
-reply in `1_pass_a_answer.txt`, run again; same for `2_pass_b_*`.
+## ใช้งานแต่ละตอน (ทำในหน้า Monitor ทั้งหมด)
+1. สร้างโฟลเดอร์ใน `inbox/` เช่น `inbox/ep02/` แล้ว copy วิดีโอจาก OBS (.mkv/.mp4) ลงไป
+2. การ์ด **"พบไฟล์ใหม่"** จะขึ้นมา: เลือกเกม (ถ้ามี preset) แล้วกด **เริ่ม**
+3. รอวิเคราะห์ (ดู % และเวลาที่เหลือได้) แล้ว **เลือกฉากด้วย Claude Pro**: copy ข้อความ → claude.ai → วางคำตอบ (2 ขั้น)
+4. **ตรวจฉาก**: ลากสลับ, ปิดฉาก, เพิ่มช่วงที่ถูกตัด, ดูตัวอย่าง, เปิด/ปิด ซูม/SFX/เพลง
+5. **Export** แล้วใน DaVinci: File › Import › Timeline… เลือก `output/<ep>.fcpxml`
+   (ขั้นละเอียด: [docs/davinci_import.md](docs/davinci_import.md))
 
-Export the timeline for DaVinci Resolve (free):
-```
-proeditorx export ep01             # -> output/ep01.fcpxml + output/ep01.srt
-```
-In Resolve: File > Import > Timeline... > `ep01.fcpxml` (the recordings stay in
-`inbox/ep01/`; nothing is re-encoded). Subtitles: File > Import > Subtitle... >
-`ep01.srt`, then drag it onto the timeline at the start.
+## อัปเดตโปรแกรม
+`git pull` แล้วรันสคริปต์ติดตั้งอีกครั้ง (`install.ps1` หรือ `install.sh`)
 
-Select writes `edit.json` (segments to keep, in timeline order), `cost.json`
-(tokens, USD, THB) and the raw model answers `select_a.json` / `select_b.json`.
-Edit `presets/keywords_th.txt` to tune which Thai words boost a segment. See CLAUDE.md and PROGRESS.md.
+## ตั้งค่าที่ใช้บ่อย
+- `config.yaml`: ความยาวตอน, โมเดลถอดเสียง, Claude Pro / API, ซูม/SFX/เพลง (`excitement:`)
+- `presets/games/<เกม>.yaml`: คำสำคัญ, ความหมายของ beat, ความยาว, สี marker ต่อเกม (มี subnautica2, minecraft_horror)
+- `presets/subtitle_fixes.txt`: แก้คำซับที่ผิดซ้ำๆ (`คำผิด => คำถูก`)
+- `presets/learnings.md`: กฎจากสถิติคนดูของตอนก่อนๆ (`proeditorx learn`) ส่งให้ Claude ตอนเลือกฉาก
+- ซับไทยแม่นขึ้น: `proeditorx thai-model` (ครั้งเดียว ~3 GB)
+
+## คำสั่ง (ถ้าใช้ command line)
+```
+proeditorx doctor                      # เช็กเครื่อง
+proeditorx monitor                     # เปิดหน้า Monitor
+proeditorx run ep01 --game subnautica2 # วิเคราะห์ → เลือกฉาก → export
+proeditorx analyze | select | export | validate ep01
+proeditorx thai-model                  # โมเดลไทยสำหรับข้อความซับ
+```
+
+---
+English: local tool, details in [CLAUDE.md](CLAUDE.md), progress in [PROGRESS.md](PROGRESS.md),
+exporters in [docs/exporters.md](docs/exporters.md). Python 3.11+, ffmpeg, faster-whisper (CUDA / Apple Silicon),
+FastAPI. Tests: `pytest`.

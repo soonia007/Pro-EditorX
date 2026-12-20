@@ -1,0 +1,16 @@
+# Game preset: used with --game minecraft_horror or the game dropdown in Monitor.
+title: Minecraft Horror
+description: >
+  Two friends play Minecraft with horror mods or maps. Fear comes from jump scares, stalking entities,
+  night, caves and strange sounds; laughs come from screaming and running away.
+target_minutes: [25, 35]
+keywords: [ผี, หลอน, ตกใจ, กรี๊ด, วิ่ง, หนี, ข้างหลัง, เสียง, มืด, ถ้ำ, กลางคืน, ตาย, ซอมบี้, ครีปเปอร์, ระเบิด, ประตู, ไฟ]
+beats:
+  hook: the biggest jump scare or entity appearance, cut on the scream
+  goal: what they must do (survive the night, escape the map, find an item, beat the entity)
+  tension: quiet exploration, footsteps, a figure in the distance, low health, darkness
+  peak: the entity chase, a jump scare with both screaming, a death
+  funny: screaming then laughing, running into walls, blaming each other, fake scares
+  ending: escape or a final death, plus a tease of what is still out there
+  filler: building, mining, walking in daylight, menus
+marker_colors: {hook: rose, goal: blue, tension: lavender, peak: red, funny: green, ending: cyan, filler: cream}

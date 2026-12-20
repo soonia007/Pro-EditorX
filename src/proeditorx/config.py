@@ -28,6 +28,7 @@ DEFAULTS: dict[str, Any] = {
     "mic_track": 2,
     "partner_track": 3,
     "target_minutes": [30, 40],
+    "game": None,          # default game preset (presets/games/<game>.yaml); per episode: --game / Monitor
     "analyze": {
         "parallel_files": 3,
         "signal_rate": 8000,
@@ -56,7 +57,7 @@ DEFAULTS: dict[str, Any] = {
         "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01},
         "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20},
     },
-    "export": {"fcpxml_version": "1.10"},
+    "export": {"exporter": "fcpxml", "fcpxml_version": "1.10"},
     "excitement": {   # Phase 5; each feature can also be switched per episode in the Monitor review screen
         "zoom": {"enabled": True, "mode": "both", "scale_peak": 1.12, "scale_burst": 1.2,
                  "ease_in": 0.2, "hold": 1.2, "ease_out": 0.4, "min_gap_sec": 8},
