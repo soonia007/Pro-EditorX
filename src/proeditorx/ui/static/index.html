@@ -817,6 +817,8 @@ function runTabHtml() {
     <div class="card-b">
       ${e.mode === "api" && !e.api_key ? `<div class="callout warn">${ic("alert", "sm")}<div><b>ยังไม่มี API key ในเครื่อง</b> · ตั้ง <span class="mono">setx ANTHROPIC_API_KEY "sk-ant-…"</span>
         แล้วเปิด ProEditorX.bat ใหม่ · หรือ <a href="#" onclick="setMode('manual');return false">ใช้ Claude Pro แทน</a></div></div>` : ""}
+      ${e.stale_edit ? `<div class="callout warn">${ic("alert", "sm")}<div><b>ผลวิเคราะห์เปลี่ยนหลังจากเลือกฉากไว้</b>
+          (ช่วงที่วิเคราะห์ได้ไม่ตรงกับตอนเลือกแล้ว) · ต้องเลือกฉากกับ Claude ใหม่ด้านล่าง</div></div>` : ""}
       ${e.selected ? `<div class="callout ok">${ic("check", "sm")}<div class="grow">เลือกแล้ว ${e.edit.segments.length} ฉาก</div>
           <button class="btn" style="padding:4px 12px" onclick="setTab('review')">${ic("list", "sm")} ไปตรวจฉาก</button></div>`
         : e.mode === "api" ? `<div class="row"><button class="btn" onclick="estimate()" ${running ? "disabled" : ""}>${ic("coin", "sm")} ประเมินค่าใช้จ่าย</button>

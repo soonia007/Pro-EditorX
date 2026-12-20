@@ -414,7 +414,9 @@ def write_edit(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[dic
             off = files[x["f"]]["off"]
             x.update({"i": i, "ls": round(x["s"] - off, 2), "le": round(x["e"] - off, 2)})
         chapters = anchor_chapters(raw.get("chapters", []), final)
+        from .manual import cand_signature
         edit = {"ep": ep, "target": [tmin, tmax], "total_sec": round(tot, 1),
+                "cand_sig": cand_signature(list(cands.values())),
                 "title_th": raw["episode_title_th"], "thumbnail_idea_th": raw.get("thumbnail_idea_th", ""),
                 "chapters": chapters,
                 "files": [{"name": f["name"], "off": f["off"], "dur": f["dur"], "fps": f.get("fps")} for f in files],
@@ -423,6 +425,15 @@ def write_edit(timer: StepTimer, ep: str, cfg: dict, work: Path, files: list[dic
         _dump(work / "edit.json", edit, indent=1)
         st["note"] = f"{len(final)} segments, {tot / 60:.1f} min, {len(warns)} warning(s)"
     return edit
+
+
+def edit_stale(edit: dict, cands_list: list[dict], edit_p: Path, cand_p: Path) -> bool:
+    """True when the analysis changed the clips after this selection was made. Same clips (a re-analysis
+    that found the same ones) -> the selection and the review edits stay."""
+    from .manual import cand_signature
+    if edit.get("cand_sig"):
+        return edit["cand_sig"] != cand_signature(cands_list)
+    return edit_p.stat().st_mtime < cand_p.stat().st_mtime      # selections made before the fingerprint
 
 
 # ---------------------------------------------------------------- main
@@ -460,8 +471,8 @@ def select(ep: str, cfg: dict, target: float | None = None, force: bool = False,
         return timer, est
 
     edit_p, a_p, b_p, cost_p = (work / n for n in ("edit.json", "select_a.json", "select_b.json", "cost.json"))
-    if (not force and edit_p.exists() and edit_p.stat().st_mtime >= cand_p.stat().st_mtime
-            and _load(edit_p).get("target") == [tmin, tmax]):
+    if not force and edit_p.exists() and not edit_stale(_load(edit_p), cands_list, edit_p, cand_p) \
+            and _load(edit_p).get("target") == [tmin, tmax]:
         with timer.step("select") as st:
             st["note"] = "cached"
         return timer, _load(edit_p)

@@ -453,3 +453,25 @@ def test_manual_reanalysis_same_clips_reuses_ratings(proj):
     cp.write_text(cp.read_text(encoding="utf-8"), encoding="utf-8")     # same clips, newer file
     with pytest.raises(ManualStep, match="Step 2"):
         sel.select("ep01", cfg, manual=True)
+
+
+def test_new_analysis_makes_selection_stale(proj):
+    """Different clips after a re-analysis: the old selection is not used (copy steps come back);
+    the same clips: the selection (and review edits) stay."""
+    cfg = load_config(proj / "config.yaml")
+    sel.select("ep01", cfg, client=FakeClient())
+    edit_p, cand_p = proj / "work/ep01/edit.json", proj / "work/ep01/candidates.json"
+    edit = json.loads(edit_p.read_text())
+    edit["segments"][1]["skip"] = True                       # a review edit
+    edit_p.write_text(json.dumps(edit, ensure_ascii=False))
+    time.sleep(0.02)
+    cand_p.write_text(cand_p.read_text(encoding="utf-8"), encoding="utf-8")     # same clips, newer file
+    fake = FakeClient()
+    _, again = sel.select("ep01", cfg, client=fake)
+    assert fake.calls == [] and again["segments"][1].get("skip") is True        # kept
+    doc = json.loads(cand_p.read_text())
+    doc["c"][0]["e"] += 3                                                         # the clips changed
+    cand_p.write_text(json.dumps(doc, ensure_ascii=False))
+    assert sel.edit_stale(json.loads(edit_p.read_text()), doc["c"], edit_p, cand_p)
+    with pytest.raises(ManualStep):                                               # Claude Pro steps again
+        sel.select("ep01", cfg, manual=True)

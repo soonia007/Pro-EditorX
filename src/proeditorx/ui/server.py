@@ -274,9 +274,17 @@ def create_app(config_path: str | Path | None = None, opener: Callable[[Path], N
         work, out = c["paths"]["work"] / ep, c["paths"]["output"]
         files = ep_files(c, ep)
         cand, edit, fx = work / "candidates.json", work / "edit.json", out / f"{ep}.fcpxml"
+        stale = False
+        if edit.exists() and cand.exists():
+            from ..select import edit_stale
+            try:
+                stale = edit_stale(json.loads(edit.read_text(encoding="utf-8")),
+                                   json.loads(cand.read_text(encoding="utf-8"))["c"], edit, cand)
+            except (ValueError, KeyError):
+                stale = False
         s = {"name": ep, "files": len(files), "gb": round(sum(f.stat().st_size for f in files) / 1e9, 2),
-             "analyzed": cand.exists(), "selected": edit.exists(),
-             "exported": fx.exists() and (not edit.exists() or fx.stat().st_mtime >= edit.stat().st_mtime)}
+             "analyzed": cand.exists(), "selected": edit.exists() and not stale, "stale_edit": stale,
+             "exported": fx.exists() and not stale and (not edit.exists() or fx.stat().st_mtime >= edit.stat().st_mtime)}
         probe_p = work / "probe.json"
         if probe_p.exists():
             try:
